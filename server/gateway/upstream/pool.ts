@@ -1,10 +1,11 @@
 import type { Client } from '@modelcontextprotocol/client'
 import { POOL_IDLE_MS } from '../config'
 import type { Connected } from './connect'
+import { isSessionLost } from './errors'
 import type { Clock } from './limiter'
 import type { UpstreamRow } from './types'
 
-export type PoolEntry = { client: Client, version: number, transport: Connected['transport'], lastUsed: number, inflight: number, retries: number }
+export type PoolEntry = { client: Client, version: number, transport: Connected['transport'], lastUsed: number, inflight: number, retries: number, /** Taken out of the pool; closed as soon as its last call is done. */ retired?: boolean }
 
 export class PoolLimitError extends Error { constructor() { super('connection limit reached') } }
 
@@ -49,10 +50,42 @@ export class Pool {
   private async drop(k: string) {
     const e = this.entries.get(k)
     this.entries.delete(k)
-    if (!e) return
+    if (e) await this.close(e)
+  }
+
+  private async close(e: PoolEntry) {
     const t = e.client.transport as { terminateSession?: () => Promise<void> } | undefined
     await t?.terminateSession?.().catch(() => {})
     await e.client.close().catch(() => {})
+  }
+
+  /** Takes a broken connection out of the pool (the next `get` reconnects) without cutting off calls still running on it. */
+  private retire(e: PoolEntry) {
+    e.retired = true
+    for (const [k, v] of this.entries) if (v === e) this.entries.delete(k)
+    if (e.inflight === 0) void this.close(e)
+  }
+
+  /**
+   * Runs `fn` on the pooled connection and keeps its `inflight` count. An upstream that forgot our session (restart,
+   * session TTL) answers 404; without this the dead connection would stay in the pool for good, because every call refreshes
+   * `lastUsed`. The connection is retired and `fn` runs once more on a fresh one: a 404 means the request was not processed.
+   */
+  async use<T>(up: UpstreamRow, signal: AbortSignal | undefined, owner: string, fn: (entry: PoolEntry) => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+      const entry = await this.get(up, signal, owner)
+      entry.inflight++
+      try {
+        return await fn(entry)
+      } catch (e) {
+        if (!isSessionLost(e)) throw e
+        this.retire(entry)
+        if (attempt > 0 || signal?.aborted) throw e
+      } finally {
+        entry.inflight--
+        if (entry.retired && entry.inflight === 0) void this.close(entry)
+      }
+    }
   }
 
   invalidate(userId: string, upstreamId: string) { return this.drop(this.key(userId, upstreamId)) }

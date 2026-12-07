@@ -11,7 +11,8 @@ const up = (over: Partial<UpstreamRow> = {}) => ({ id: 'u1', userId: 'o', slug: 
 function make(pages: (cursor: string | undefined, signal: AbortSignal | undefined) => Promise<{ tools: Tool[], nextCursor?: string }>, limits = {}) {
   const synced: string[][] = []
   const calls = { pages: 0 }
-  const pool = { get: async () => ({ client: { listTools: async (p: { cursor?: string } | undefined, o: { signal?: AbortSignal }) => { calls.pages++; return pages(p?.cursor, o.signal) } } }) }
+  const entry = { client: { listTools: async (p: { cursor?: string } | undefined, o: { signal?: AbortSignal }) => { calls.pages++; return pages(p?.cursor, o.signal) } } }
+  const pool = { get: async () => entry, use: async (_up: unknown, _sig: unknown, _owner: unknown, fn: (e: typeof entry) => Promise<unknown>) => fn(entry) }
   const store = { syncTools: async (_u: string, _id: string, names: string[]) => { synced.push(names); return new Map() } }
   return { cat: new Catalog({ pool: pool as never, store: store as never, limits }), synced, calls }
 }

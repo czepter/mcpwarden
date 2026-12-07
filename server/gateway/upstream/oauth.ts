@@ -8,9 +8,10 @@
  *  - runtime (pool connections): a needed redirect means the user has to reconnect, never a silent flow.
  */
 import { createHash, randomBytes } from 'node:crypto'
-import type { OAuthClientInformationContext, OAuthClientMetadata, OAuthClientProvider, OAuthDiscoveryState, StoredOAuthClientInformation, StoredOAuthTokens } from '@modelcontextprotocol/client'
+import { auth, extractWWWAuthenticateParams, UnauthorizedError } from '@modelcontextprotocol/client'
+import type { AuthProvider, OAuthClientInformationContext, OAuthClientMetadata, OAuthClientProvider, OAuthDiscoveryState, StoredOAuthClientInformation, StoredOAuthTokens } from '@modelcontextprotocol/client'
 import { decryptSecret, encryptSecret } from '../crypto/secrets'
-import { OAuthReauthError } from './errors'
+import { OAuthRefreshError, OAuthReauthError } from './errors'
 
 export type OAuthData = {
   clientInfo?: StoredOAuthClientInformation
@@ -73,7 +74,8 @@ export class UpstreamOAuthProvider implements OAuthClientProvider {
 
   async state() {
     const s = randomBytes(32).toString('base64url')
-    await this.persist({ stateHash: hashState(s), expiresAt: new Date(Date.now() + OAUTH_STATE_TTL_MS) })
+    // Runtime: nobody can finish a flow, so nothing is stored (a stored `pending` would overwrite the state of a connect flow the user has open)
+    if (this.o.interactive) await this.persist({ stateHash: hashState(s), expiresAt: new Date(Date.now() + OAUTH_STATE_TTL_MS) })
     return s
   }
   async clientInformation(_ctx?: OAuthClientInformationContext) { return (await this.d()).clientInfo }
@@ -85,7 +87,10 @@ export class UpstreamOAuthProvider implements OAuthClientProvider {
     delete d.verifier // single use
     await this.persist()
   }
-  async saveCodeVerifier(v: string) { (await this.d()).verifier = v; await this.persist() }
+  async saveCodeVerifier(v: string) {
+    (await this.d()).verifier = v
+    if (this.o.interactive) await this.persist()
+  }
   async codeVerifier() {
     const v = (await this.d()).verifier
     if (!v) throw new Error('no PKCE verifier stored')
@@ -95,6 +100,12 @@ export class UpstreamOAuthProvider implements OAuthClientProvider {
   async discoveryState() { return (await this.d()).discovery }
   async invalidateCredentials(scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery') {
     const d = await this.d()
+    if (scope === 'all' || scope === 'tokens') {
+      // The SDK calls this after `invalid_grant`. If another actor rotated the refresh token in the meantime, the failed
+      // refresh used a stale token and the session itself is fine: adopt the newer tokens instead of deleting them.
+      const stored = (await this.o.vault.load(this.o.userId, this.o.upstreamId)).tokens
+      if (stored?.refresh_token && stored.refresh_token !== d.tokens?.refresh_token) { d.tokens = stored; return }
+    }
     if (scope === 'all' || scope === 'client') delete d.clientInfo
     if (scope === 'all' || scope === 'tokens') delete d.tokens
     if (scope === 'all' || scope === 'verifier') delete d.verifier
@@ -102,7 +113,47 @@ export class UpstreamOAuthProvider implements OAuthClientProvider {
     await this.persist()
   }
   redirectToAuthorization(url: URL) {
-    if (!this.o.interactive) throw new OAuthReauthError()
+    if (!this.o.interactive) {
+      // The SDK only gets here after a refresh did not yield tokens. With the refresh token still stored the refresh
+      // failed transiently (token endpoint unreachable); only without one does the user have to connect again.
+      throw this.data?.tokens?.refresh_token ? new OAuthRefreshError() : new OAuthReauthError()
+    }
     this.authorizationUrl = url
+  }
+}
+
+const flights = new Map<string, Promise<void>>()
+
+/**
+ * `AuthProvider` for a transport that serializes the token renewal per upstream. The SDK renews on every 401 on its own,
+ * so parallel calls with an expired access token would each spend the same refresh token: with rotating refresh tokens
+ * the first wins and the others get `invalid_grant`, which makes the SDK delete the session. Here concurrent 401s share
+ * one renewal, and a renewal that failed for a transient reason is tried once more. A 401 that arrives just after a renewal
+ * finished (its request still carried the replaced token) starts another one; that uses the new refresh token and is harmless.
+ * `key` identifies the session (user and upstream), so providers of one upstream share the flight.
+ */
+export function singleFlightAuth(provider: OAuthClientProvider, key: string, retryDelayMs = 400): AuthProvider {
+  const renew = async (ctx: Parameters<NonNullable<AuthProvider['onUnauthorized']>>[0]) => {
+    const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(ctx.response)
+    for (let attempt = 0; ; attempt++) {
+      try {
+        if (await auth(provider, { serverUrl: ctx.serverUrl, resourceMetadataUrl, scope, fetchFn: ctx.fetchFn }) !== 'AUTHORIZED') throw new UnauthorizedError()
+        return
+      } catch (e) {
+        if (!(e instanceof OAuthRefreshError) || attempt > 0) throw e
+        await new Promise(r => setTimeout(r, retryDelayMs))
+      }
+    }
+  }
+  return {
+    token: async () => (await provider.tokens())?.access_token,
+    onUnauthorized: (ctx) => {
+      let p = flights.get(key)
+      if (!p) {
+        p = renew(ctx).finally(() => flights.delete(key))
+        flights.set(key, p)
+      }
+      return p
+    },
   }
 }

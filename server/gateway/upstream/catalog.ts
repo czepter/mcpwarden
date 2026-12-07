@@ -40,26 +40,28 @@ export class Catalog {
     if (!p) {
       p = (async () => {
         try {
-          const entry = await this.o.pool.get(up, signal, owner)
           const t = mergeTimeouts(up.timeouts)
           const lim = { ...CATALOG_LIMITS, ...this.o.limits }
-          // One time budget for the whole list (not per page), otherwise an endlessly paginating upstream holds the request arbitrarily long
-          const budget = AbortSignal.any([AbortSignal.timeout(t.listMs), ...(signal ? [signal] : [])])
-          const tools: Tool[] = []
-          const seen = new Set<string>()
-          let bytes = 0
-          let pages = 0
-          let cursor: string | undefined
-          do {
-            if (++pages > lim.maxPages) throw new CatalogLimitError(`more than ${lim.maxPages} pages`)
-            const page = await entry.client.listTools(cursor ? { cursor } : undefined, { signal: budget, timeout: t.listMs })
-            tools.push(...page.tools)
-            if (tools.length > lim.maxTools) throw new CatalogLimitError(`more than ${lim.maxTools} tools`)
-            bytes += JSON.stringify(page.tools).length
-            if (bytes > lim.maxBytes) throw new CatalogLimitError(`more than ${lim.maxBytes} bytes`)
-            cursor = page.nextCursor
-            if (cursor) { if (seen.has(cursor)) throw new CatalogLimitError('cursor repeats'); seen.add(cursor) }
-          } while (cursor)
+          const tools = await this.o.pool.use(up, signal, owner, async (entry) => {
+            // One time budget for the whole list (not per page), otherwise an endlessly paginating upstream holds the request arbitrarily long
+            const budget = AbortSignal.any([AbortSignal.timeout(t.listMs), ...(signal ? [signal] : [])])
+            const list: Tool[] = []
+            const seen = new Set<string>()
+            let bytes = 0
+            let pages = 0
+            let cursor: string | undefined
+            do {
+              if (++pages > lim.maxPages) throw new CatalogLimitError(`more than ${lim.maxPages} pages`)
+              const page = await entry.client.listTools(cursor ? { cursor } : undefined, { signal: budget, timeout: t.listMs })
+              list.push(...page.tools)
+              if (list.length > lim.maxTools) throw new CatalogLimitError(`more than ${lim.maxTools} tools`)
+              bytes += JSON.stringify(page.tools).length
+              if (bytes > lim.maxBytes) throw new CatalogLimitError(`more than ${lim.maxBytes} bytes`)
+              cursor = page.nextCursor
+              if (cursor) { if (seen.has(cursor)) throw new CatalogLimitError('cursor repeats'); seen.add(cursor) }
+            } while (cursor)
+            return list
+          })
           await this.o.store.syncTools(up.userId, up.id, tools.map(x => x.name))
           const fetchedAt = this.now()
           this.cache.set(k, { tools, fetchedAt, version: up.version })
