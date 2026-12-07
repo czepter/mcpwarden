@@ -76,6 +76,29 @@ describe('runtime token renewal', () => {
     expect(staleTokens?.refresh_token).not.toBe('newer-rt')
   })
 
+  it('names the upstream and user when a login is deleted or a race is survived', async () => {
+    const lines: Array<{ msg: string, f: Record<string, unknown> }> = []
+    const logged = () => new UpstreamOAuthProvider({ vault, userId: USER, upstreamId: UP, slug: 'design', redirectUrl: REDIRECT, interactive: false, log: (msg, f) => lines.push({ msg, f }) })
+
+    await connectSession()
+    const gone = logged()
+    await gone.tokens()
+    await gone.invalidateCredentials('tokens')
+    expect(lines).toHaveLength(1)
+    expect(lines[0]!.msg).toMatch(/deleted/)
+    expect(lines[0]!.f).toMatchObject({ upstream: 'design', upstreamId: UP, userId: USER, mode: 'runtime', hadRefresh: true })
+
+    await connectSession()
+    const stale = logged()
+    await stale.tokens()
+    const data = await vault.load(USER, UP)
+    await vault.save(USER, UP, { ...data, tokens: { ...data.tokens!, refresh_token: 'newer-rt' } })
+    await stale.invalidateCredentials('tokens')
+    expect(lines).toHaveLength(2)
+    expect(lines[1]!.msg).toMatch(/race/)
+    expect(JSON.stringify(lines)).not.toContain('newer-rt')
+  })
+
   it('invalid_grant on the current refresh token still deletes the session', async () => {
     await connectSession()
     const p = provider()
