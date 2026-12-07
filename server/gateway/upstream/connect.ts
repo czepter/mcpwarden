@@ -1,8 +1,9 @@
 import { Client, SSEClientTransport, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import type { OAuthClientProvider, Transport } from '@modelcontextprotocol/client'
+import type { AuthProvider, OAuthClientProvider, Transport } from '@modelcontextprotocol/client'
 import type { FetchLike } from '../net/safe-fetch'
 import { mergeTimeouts } from '../config'
 import { classifyError, CredentialsMissingError, OAuthReauthError } from './errors'
+import { singleFlightAuth } from './oauth'
 import { withRetry } from './retry'
 import type { UpstreamRow } from './types'
 import { RestClient, type RestToolRow } from '../rest/adapter'
@@ -46,7 +47,7 @@ export function authHeaders(up: UpstreamRow, c: Credentials): Record<string, str
  * The ONLY place where HTTP transports are built (lint rule/test `no-direct-transport`);
  * all with `fetch: safeFetch`.
  */
-function httpTransport(kind: 'streamable' | 'sse', url: URL, headers: Record<string, string>, safeFetch: FetchLike, authProvider?: OAuthClientProvider): Transport {
+function httpTransport(kind: 'streamable' | 'sse', url: URL, headers: Record<string, string>, safeFetch: FetchLike, authProvider?: AuthProvider): Transport {
   const requestInit = { headers }
   return kind === 'streamable'
     ? new StreamableHTTPClientTransport(url, { fetch: safeFetch, requestInit, authProvider })
@@ -55,7 +56,7 @@ function httpTransport(kind: 'streamable' | 'sse', url: URL, headers: Record<str
 
 export type Connected = { client: Client, transport: 'streamable' | 'sse' | 'stdio' | 'rest' }
 
-async function connectOnce(up: UpstreamRow, connectMs: number, kind: 'streamable' | 'sse', deps: ConnectDeps, headers: Record<string, string>, signal: AbortSignal, authProvider?: OAuthClientProvider): Promise<Client> {
+async function connectOnce(up: UpstreamRow, connectMs: number, kind: 'streamable' | 'sse', deps: ConnectDeps, headers: Record<string, string>, signal: AbortSignal, authProvider?: AuthProvider): Promise<Client> {
   const client = new Client(deps.clientInfo ?? { name: 'mcpwarden', version: '0.1.0' }, clientOptions(connectMs))
   try {
     await raceAbort(client.connect(httpTransport(kind, new URL(up.url!), headers, deps.safeFetch, authProvider), { signal }), signal)
@@ -96,12 +97,14 @@ export async function connectUpstream(up: UpstreamRow, deps: ConnectDeps, signal
   // Never connect silently without a header for an auth kind without a matching secret
   if ((up.authType === 'bearer' && !creds.bearer) || (up.authType === 'header' && !(up.authHeaderName && creds.headers?.[up.authHeaderName]))) throw new CredentialsMissingError()
   const headers = authHeaders(up, creds)
-  let authProvider: OAuthClientProvider | undefined
+  let authProvider: AuthProvider | undefined
   if (up.authType === 'oauth') {
     if (!deps.oauthProvider) throw new CredentialsMissingError()
-    authProvider = deps.oauthProvider(up, owner)
+    const session = deps.oauthProvider(up, owner)
     // No stored session (never connected, or credentials were invalidated): connecting would only start a flow nobody can finish
-    if (!(await authProvider.tokens())) throw new OAuthReauthError()
+    if (!(await session.tokens())) throw new OAuthReauthError()
+    // Token renewal is serialized per upstream (see singleFlightAuth)
+    authProvider = singleFlightAuth(session, `${owner}:${up.id}`)
   }
   const attempt = async () => {
     const sig = AbortSignal.any([AbortSignal.timeout(t.connectMs), ...(signal ? [signal] : [])])

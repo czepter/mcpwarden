@@ -154,17 +154,13 @@ export class GatewayCore implements ToolSource {
     const t = mergeTimeouts(up.timeouts)
     const u0 = performance.now()
     try {
-      return await upstreamContext.run({ upstreamId: up.id }, async () => {
-      const entry = await this.d.pool.get(up, ctl.signal, ctx.userId)
-      entry.inflight++
-      try {
+      // NO retry on tools/call (non-idempotent); the pool only repeats a call whose session the upstream had forgotten (404, not processed).
+      return await upstreamContext.run({ upstreamId: up.id }, () => this.d.pool.use(up, ctl.signal, ctx.userId, async (entry) => {
         const sig = AbortSignal.any([ctl.signal, AbortSignal.timeout(t.callMs)])
-        // NO retry on tools/call (non-idempotent).
         const res = await entry.client.callTool({ name: parsed.tool, arguments: args }, { signal: sig, timeout: t.callMs, maxTotalTimeout: t.callMs }) as CallToolResult
         h.success()
         return done(res, res.isError ? 'tool_error' : 'ok', performance.now() - u0, entry.retries)
-      } finally { entry.inflight-- }
-      })
+      }))
     } catch (e) {
       if (e instanceof PoolLimitError) { h.breaker.cancelProbe(); return fail('limit', 'Verbindungslimit erreicht', 'upstream_error') }
       const c = classifyError(e, { hasAuth: up.authType !== 'none', aborted: opts.signal.aborted })
