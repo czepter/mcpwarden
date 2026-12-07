@@ -11,6 +11,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { auth, extractWWWAuthenticateParams, UnauthorizedError } from '@modelcontextprotocol/client'
 import type { AuthProvider, OAuthClientInformationContext, OAuthClientMetadata, OAuthClientProvider, OAuthDiscoveryState, StoredOAuthClientInformation, StoredOAuthTokens } from '@modelcontextprotocol/client'
 import { decryptSecret, encryptSecret } from '../crypto/secrets'
+import { logger } from '../../utils/logger'
 import { OAuthRefreshError, OAuthReauthError } from './errors'
 
 export type OAuthData = {
@@ -53,6 +54,10 @@ export type ProviderOptions = {
   redirectUrl: string
   /** true: the connect flow (captures the authorization URL); false: runtime, a redirect means "reconnect". */
   interactive: boolean
+  /** Upstream slug for log lines (the id alone tells nobody which connection lost its login). */
+  slug?: string
+  /** Defaults to the structured logger; tests capture it. */
+  log?: (msg: string, fields: Record<string, unknown>) => void
 }
 
 export class UpstreamOAuthProvider implements OAuthClientProvider {
@@ -100,11 +105,18 @@ export class UpstreamOAuthProvider implements OAuthClientProvider {
   async discoveryState() { return (await this.d()).discovery }
   async invalidateCredentials(scope: 'all' | 'client' | 'tokens' | 'verifier' | 'discovery') {
     const d = await this.d()
+    const log = this.o.log ?? ((m, f) => logger.warn(m, f))
+    const who = { upstream: this.o.slug ?? this.o.upstreamId, upstreamId: this.o.upstreamId, userId: this.o.userId, mode: this.o.interactive ? 'connect' : 'runtime', scope }
     if (scope === 'all' || scope === 'tokens') {
       // The SDK calls this after `invalid_grant`. If another actor rotated the refresh token in the meantime, the failed
       // refresh used a stale token and the session itself is fine: adopt the newer tokens instead of deleting them.
       const stored = (await this.o.vault.load(this.o.userId, this.o.upstreamId)).tokens
-      if (stored?.refresh_token && stored.refresh_token !== d.tokens?.refresh_token) { d.tokens = stored; return }
+      if (stored?.refresh_token && stored.refresh_token !== d.tokens?.refresh_token) {
+        d.tokens = stored
+        log('upstream oauth: refresh lost a race, kept the newer session', who)
+        return
+      }
+      log('upstream oauth: stored login deleted, the upstream has to be connected again', { ...who, hadRefresh: !!d.tokens?.refresh_token })
     }
     if (scope === 'all' || scope === 'client') delete d.clientInfo
     if (scope === 'all' || scope === 'tokens') delete d.tokens

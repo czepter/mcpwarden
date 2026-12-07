@@ -323,8 +323,8 @@ export async function deleteSecret(rt: Runtime, who: Who, id: string, kind: stri
 
 // ---------- OAuth against the upstream ----------
 
-const oauthProvider = (rt: Runtime, userId: string, upstreamId: string) => new UpstreamOAuthProvider({
-  vault: rt.gw.oauth!.vault, userId, upstreamId, redirectUrl: rt.gw.oauth!.redirectUrl, interactive: true,
+const oauthProvider = (rt: Runtime, userId: string, upstreamId: string, slug?: string) => new UpstreamOAuthProvider({
+  vault: rt.gw.oauth!.vault, userId, upstreamId, slug, redirectUrl: rt.gw.oauth!.redirectUrl, interactive: true,
 })
 
 /** Starts the connect flow: discovery, client registration and the authorization URL the browser is sent to. */
@@ -332,7 +332,7 @@ export async function startUpstreamOAuth(rt: Runtime, who: Who, id: string): Pro
   const cur = await load(rt, who, id)
   if (cur.type !== 'http' || cur.authType !== 'oauth' || !cur.url) throw bad('authType', 'Dieser Upstream nutzt keine OAuth-Anmeldung')
   await precheckUrl(rt, cur.url)
-  const provider = oauthProvider(rt, who.id, id)
+  const provider = oauthProvider(rt, who.id, id, cur.slug)
   // Always a fresh flow (also for "reconnect"): drop the old session and client registration so nothing stale is refreshed
   await provider.invalidateCredentials('all')
   await rt.repo.updateUpstream(who.id, id, { setup: 'awaiting_auth' })
@@ -386,7 +386,7 @@ export async function completeUpstreamOAuth(rt: Runtime, who: Who, q: { state?: 
   if (q.error) return { upstreamId: cur.id, result: q.error === 'access_denied' ? 'denied' : 'error' }
   if (!q.code) return { upstreamId: cur.id, result: 'error' }
   try {
-    const result = await sdkAuth(oauthProvider(rt, who.id, cur.id), { serverUrl: cur.url, authorizationCode: q.code, iss: q.iss, fetchFn: rt.gw.safeFetch })
+    const result = await sdkAuth(oauthProvider(rt, who.id, cur.id, cur.slug), { serverUrl: cur.url, authorizationCode: q.code, iss: q.iss, fetchFn: rt.gw.safeFetch })
     if (result !== 'AUTHORIZED') return { upstreamId: cur.id, result: 'error' }
   } catch { return { upstreamId: cur.id, result: 'error' } }
   await rt.repo.updateUpstream(who.id, cur.id, { setup: 'ready' })
