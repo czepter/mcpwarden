@@ -17,11 +17,14 @@ type Meta = { scope: 'user' | 'instance', category: 'management' | 'auth' | 'sta
 const U: Meta = { scope: 'user', category: 'management', result: 'success' }
 const I: Meta = { scope: 'instance', category: 'management', result: 'success' }
 const S: Meta = { scope: 'user', category: 'status', result: 'status_change' }
+const A: Meta = { scope: 'user', category: 'auth', result: 'denied' }
 
 export const AUDIT_ACTIONS = {
   'upstream.create': U, 'upstream.update': U, 'upstream.delete': U, 'upstream.enable': U, 'upstream.disable': U,
   'secret.replace': U, 'secret.delete': U, 'upstream.oauth_connect': U, 'upstream.oauth_disconnect': U, 'tool.enable': U, 'tool.disable': U,
   'upstream.status': S,
+  /** The renewal of an OAuth upstream's login failed (meta: error code, HTTP status; never a token). */
+  'upstream.oauth_refresh_failed': A,
   'user.ban': I, 'user.unban': I, 'user.delete': I, 'user.self_delete': I, 'user.limits': I,
   'invite.create': I, 'invite.use': I, 'invite.revoke': I,
   'setting.change': I,

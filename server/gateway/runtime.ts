@@ -9,6 +9,7 @@ import { IpcTransport } from './stdio/ipc-transport'
 import { SessionCache } from './stdio/session-cache'
 import { SupervisorClient, type WorkerSession } from './stdio/supervisor-client'
 import { stdioPolicy, type StdioReason } from './stdio/policy'
+import { refreshLastError } from './upstream/errors'
 import { OAuthVault } from './upstream/oauth'
 import { GatewayRepo } from './upstream/repo'
 import type { UpstreamRow } from './upstream/types'
@@ -90,6 +91,16 @@ async function create(): Promise<Runtime> {
     },
     getToolMode: userId => repo.getToolMode(userId),
     log,
+    onOAuthRefreshFailed: async (ev) => {
+      // Only the cause (OAuth error code, HTTP status) and the time: no token, no response body
+      const aftermath = ev.failure.code === 'no_refresh_token' // a stale pooled connection finding the session gone: the real cause is stored and audited already
+      await repo.setLastError(ev.userId, ev.upstreamId, refreshLastError(ev.failure, ev.at, ev.name ?? ev.slug ?? ev.upstreamId), aftermath)
+      if (aftermath) return
+      await audit(repo, {
+        userId: ev.userId, actor: 'system', action: 'upstream.oauth_refresh_failed', targetType: 'upstream', targetId: ev.upstreamId, targetLabel: ev.name ?? ev.slug,
+        meta: { error: ev.failure.code, httpStatus: ev.failure.status ?? null, transient: ev.failure.transient },
+      }, log)
+    },
     statusSink: {
       onChange: async (id, userId, s, prev) => {
         await repo.persistStatus(userId, id, s)

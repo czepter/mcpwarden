@@ -26,7 +26,7 @@ export function toRow(r: UpstreamDb): UpstreamRow {
     url: r.url, transport: r.transport as UpstreamRow['transport'], authType: r.authType as UpstreamRow['authType'], authHeaderName: r.authHeaderName,
     command: r.command, args: (r.args as string[]) ?? [], env: (r.env as Record<string, string>) ?? {}, cwd: r.cwd,
     ratePerMin: r.ratePerMin, maxConcurrent: r.maxConcurrent, timeouts: (r.timeouts as Partial<Timeouts> | null) ?? null,
-    status: r.status as UpstreamRow['status'], setup: r.setup as UpstreamRow['setup'],
+    status: r.status as UpstreamRow['status'], setup: r.setup as UpstreamRow['setup'], lastError: r.lastError,
   }
 }
 
@@ -275,6 +275,12 @@ export class GatewayRepo implements GatewayStore {
       ...(s.status === 'healthy' ? { lastOkAt: new Date(), lastError: null } : {}),
       ...(err ? { lastError: err.slice(0, 500) } : {}),
     }).where(and(eq(upstream.userId, userId), eq(upstream.id, upstreamId)))
+  }
+
+  /** Cause of the last failed OAuth renewal; cleared with the next healthy status (`persistStatus`). `onlyIfEmpty` never replaces a cause already stored. */
+  async setLastError(userId: string, upstreamId: string, text: string, onlyIfEmpty = false) {
+    await this.db.update(upstream).set({ lastError: text.slice(0, 500) })
+      .where(and(eq(upstream.userId, userId), eq(upstream.id, upstreamId), ...(onlyIfEmpty ? [isNull(upstream.lastError)] : [])))
   }
 
   // --- Limits ---

@@ -3,7 +3,7 @@ import type { AuthProvider, OAuthClientProvider, Transport } from '@modelcontext
 import type { FetchLike } from '../net/safe-fetch'
 import { mergeTimeouts } from '../config'
 import { classifyError, CredentialsMissingError, OAuthReauthError } from './errors'
-import { singleFlightAuth } from './oauth'
+import { singleFlightAuth, type RefreshFailedEvent } from './oauth'
 import { withRetry } from './retry'
 import type { UpstreamRow } from './types'
 import { RestClient, type RestToolRow } from '../rest/adapter'
@@ -19,6 +19,8 @@ export type ConnectDeps = {
   stdioTransport?: (up: UpstreamRow, creds: Credentials) => Promise<Transport>
   /** OAuth upstreams: session provider (tokens from the encrypted store, refresh through the SDK). */
   oauthProvider?: (up: UpstreamRow, owner: string) => OAuthClientProvider
+  /** A token renewal failed for good: the cause for `lastError` and the audit trail. */
+  onOAuthRefreshFailed?: (ev: RefreshFailedEvent) => void | Promise<void>
   /** REST upstreams: the user's tool definitions (loaded on every connection setup, so edits take effect after the version bump). */
   restTools?: (up: UpstreamRow, owner: string) => Promise<RestToolRow[]>
 }
@@ -104,7 +106,7 @@ export async function connectUpstream(up: UpstreamRow, deps: ConnectDeps, signal
     // No stored session (never connected, or credentials were invalidated): connecting would only start a flow nobody can finish
     if (!(await session.tokens())) throw new OAuthReauthError()
     // Token renewal is serialized per upstream (see singleFlightAuth)
-    authProvider = singleFlightAuth(session, `${owner}:${up.id}`)
+    authProvider = singleFlightAuth(session, `${owner}:${up.id}`, { who: { userId: owner, upstreamId: up.id, slug: up.slug, name: up.name }, onRefreshFailed: deps.onOAuthRefreshFailed })
   }
   const attempt = async () => {
     const sig = AbortSignal.any([AbortSignal.timeout(t.connectMs), ...(signal ? [signal] : [])])

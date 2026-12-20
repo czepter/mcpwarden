@@ -10,7 +10,7 @@ import type { StatsSummary } from '#shared/api-types'
 import { Catalog } from './upstream/catalog'
 import { connectUpstream, type ConnectDeps, type Credentials } from './upstream/connect'
 import { Limiter } from './upstream/limiter'
-import { UpstreamOAuthProvider, type OAuthVault } from './upstream/oauth'
+import { UpstreamOAuthProvider, type OAuthVault, type RefreshFailedEvent } from './upstream/oauth'
 import { upstreamContext } from './upstream/context'
 import { Pool } from './upstream/pool'
 import { UpstreamHealth, type StatusSink } from './upstream/status'
@@ -28,6 +28,8 @@ export type GatewayOptions = {
   stdioTransport?: (up: UpstreamRow, creds: Credentials) => Promise<Transport>
   /** OAuth upstreams: encrypted session store and the callback URL registered at the upstream's authorization server. */
   oauth?: { vault: OAuthVault, redirectUrl: string }
+  /** A token renewal at an OAuth upstream failed for good (cause without secrets): record `lastError` and the audit entry. */
+  onOAuthRefreshFailed?: (ev: RefreshFailedEvent) => void | Promise<void>
   notifyChanged?: (userId: string) => void
   /** An http upstream answered with a pure HTTPS upgrade: store the https URL so the credentials stop going out over http. */
   onUrlUpgraded?: (up: UpstreamRow, url: string) => Promise<void>
@@ -69,6 +71,7 @@ export function createGateway(o: GatewayOptions) {
     safeFetch, credentials, stdioTransport: o.stdioTransport,
     restTools: (up, owner) => (o.store.listRestTools ? o.store.listRestTools(owner, up.id) : Promise.resolve([])),
     oauthProvider: oauth ? (up, owner) => new UpstreamOAuthProvider({ vault: oauth.vault, userId: owner, upstreamId: up.id, slug: up.slug, redirectUrl: oauth.redirectUrl, interactive: false }) : undefined,
+    onOAuthRefreshFailed: o.onOAuthRefreshFailed,
   }
   const upgradedUrl = (url: string) => (safeFetch as Partial<SafeFetch>).upgradedUrl?.(url) ?? null
   const connect = async (up: UpstreamRow, signal: AbortSignal | undefined, owner: string) => {
