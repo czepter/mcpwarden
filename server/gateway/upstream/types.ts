@@ -22,6 +22,8 @@ export type UpstreamRow = {
   timeouts: Partial<Timeouts> | null
   status: HealthStatus
   setup: SetupState
+  /** Cause of the last failed OAuth renewal (the store returns the full row; optional for fixtures). */
+  lastError?: string | null
 }
 
 export type SecretRow = { upstreamId: string, kind: 'bearer' | 'header' | 'env', name: string, ciphertext: string }

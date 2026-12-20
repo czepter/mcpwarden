@@ -1,12 +1,12 @@
 // Upstream OAuth at runtime: parallel calls share one token renewal (rotating refresh tokens), a stale refresh never deletes a
 // session someone else already renewed, and a token endpoint hiccup is not reported as "login expired".
 import { createHash, randomBytes } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { startFakeHttp, type FakeHttp } from '../fixtures/fake-upstream/http'
 import type { FakeOAuth } from '../fixtures/fake-upstream/oauth'
 import { connectUpstream, type ConnectDeps } from '../../server/gateway/upstream/connect'
-import { OAuthReauthError, OAuthRefreshError } from '../../server/gateway/upstream/errors'
-import { OAuthVault, UpstreamOAuthProvider, type OAuthData } from '../../server/gateway/upstream/oauth'
+import { classifyError, OAuthReauthError, OAuthRefreshError, refreshLastError } from '../../server/gateway/upstream/errors'
+import { OAuthVault, resetRefreshActivity, singleFlightAuth, UpstreamOAuthProvider, type OAuthData, type RefreshFailedEvent } from '../../server/gateway/upstream/oauth'
 import { Pool } from '../../server/gateway/upstream/pool'
 import type { UpstreamRow } from '../../server/gateway/upstream/types'
 
@@ -127,5 +127,126 @@ describe('runtime token renewal', () => {
     const without = provider()
     await without.tokens()
     expect(() => without.redirectToAuthorization(new URL('http://auth.example/authorize'))).toThrow(OAuthReauthError)
+  })
+})
+
+// GEN-299: every failed renewal is visible with its cause, and every attempt leaves one structured line that tells a
+// session that sat idle (case A) from renewals racing in the middle of use (case B).
+describe('refresh diagnostics', () => {
+  const stdout: string[] = []
+  const lines = () => stdout.flatMap(c => c.split('\n')).filter(l => l.startsWith('{') && l.includes('[mcp-sdk] OAuth')).map(l => JSON.parse(l) as Record<string, unknown>)
+  const capture = () => vi.spyOn(process.stdout, 'write').mockImplementation((c: string | Uint8Array) => { stdout.push(String(c)); return true })
+  afterEach(() => { vi.restoreAllMocks(); stdout.length = 0; resetRefreshActivity() })
+
+  const failures: RefreshFailedEvent[] = []
+  const setup = (safeFetch: ConnectDeps['safeFetch'] = fetch as never) => {
+    failures.length = 0
+    const deps: ConnectDeps = {
+      safeFetch, credentials: async () => ({}),
+      oauthProvider: (_up, owner) => new UpstreamOAuthProvider({ vault, userId: owner, upstreamId: UP, redirectUrl: REDIRECT, interactive: false }),
+      onOAuthRefreshFailed: ev => { failures.push(ev) },
+    }
+    const named = () => ({ ...row(), slug: 'design', name: 'Design' }) as UpstreamRow
+    const pool = new Pool({ maxFor: () => 5, connect: (up, signal, owner) => connectUpstream(up, deps, signal, owner) })
+    return { pool, call: () => pool.use(named(), undefined, USER, e => e.client.callTool({ name: 'echo', arguments: { text: 'x' } })) }
+  }
+
+  it('a revoked token reports its cause once, names the upstream and keeps tokens out of the log', async () => {
+    capture()
+    await connectSession()
+    const secrets = Object.values((await vault.load(USER, UP)).tokens ?? {}).filter((v): v is string => typeof v === 'string' && v.length > 8)
+    const { pool, call } = setup()
+    await call()
+
+    oauth.expireAccess()
+    oauth.revokeRefresh()
+    const err = await call().then(() => null, e => e as Error)
+    expect(err).not.toBeNull()
+
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toMatchObject({ userId: USER, upstreamId: UP, slug: 'design', name: 'Design', failure: { code: 'invalid_grant', status: 400, transient: false } })
+
+    const c = classifyError(err, { hasAuth: true, upstream: { name: 'Design' } })
+    expect(c).toMatchObject({ code: 'unauthorized', auth: true })
+    expect(c.message).toContain('„Design“')
+    expect(c.message).toContain('invalid_grant')
+    expect(c.reason).toBe('Refresh-Token widerrufen oder abgelaufen (invalid_grant, HTTP 400)')
+    expect(refreshLastError(failures[0]!.failure, failures[0]!.at, 'Design')).toMatch(/^Token-Erneuerung fehlgeschlagen: Refresh-Token widerrufen oder abgelaufen \(invalid_grant, HTTP 400\) · \d{4}-\d\d-\d\dT[\d:.]+Z · Upstream „Design“$/)
+
+    // Later calls find no session any more (nothing is renewed): the stored cause is named instead
+    const later = classifyError(new OAuthReauthError(), { hasAuth: true, upstream: { name: 'Design', lastError: 'Token-Erneuerung fehlgeschlagen: X' } })
+    expect(later.message).toContain('„Design“')
+    expect(later.message).toContain('Letzter Fehler: Token-Erneuerung fehlgeschlagen: X')
+
+    const failed = lines().filter(l => l.result === 'failed')
+    expect(failed).toHaveLength(1)
+    expect(failed[0]).toMatchObject({ msg: '[mcp-sdk] OAuth refresh failed', level: 'warn', upstream: 'design', upstreamId: UP, userId: USER, attempt: 1, error: 'invalid_grant', httpStatus: 400, transient: false, grantRequests: 1 })
+    expect(JSON.stringify(stdout)).not.toMatch(new RegExp(secrets.join('|')))
+    await pool.closeAll()
+  })
+
+  it('a token endpoint outage is transient: retried once, reported with its cause, never as "expired"', async () => {
+    capture()
+    await connectSession()
+    const down: ConnectDeps['safeFetch'] = (url, init) => (init?.body instanceof URLSearchParams && init.body.get('grant_type') === 'refresh_token')
+      ? Promise.resolve(new Response('unavailable', { status: 503 }))
+      : fetch(url, init)
+    const { pool, call } = setup(down as never)
+    await call()
+    oauth.expireAccess()
+    const err = await call().then(() => null, e => e as Error)
+
+    expect(failures).toHaveLength(1) // one flight, the retry is not a second report
+    expect(failures[0]!.failure).toEqual({ code: 'server_error', status: 503, transient: true })
+    const c = classifyError(err, { hasAuth: true, upstream: { name: 'Design' } })
+    expect(c).toMatchObject({ code: 'connect_failed', auth: false })
+    expect(c.message).toContain('„Design“')
+    expect(c.message).toContain('server_error')
+    expect(lines().filter(l => l.result === 'failed').map(l => [l.attempt, l.willRetry])).toEqual([[1, true], [2, false]])
+    await pool.closeAll()
+  })
+
+  it('the log line separates a long pause from renewals in quick succession', async () => {
+    capture()
+    await connectSession()
+    let t = 1_000_000
+    const log = vi.fn()
+    const sf = singleFlightAuth(provider(), 'ab-key', { who: { userId: USER, upstreamId: UP, slug: 'design' }, now: () => t, log })
+    const renew = () => sf.onUnauthorized!({ response: new Response(null, { status: 401 }), serverUrl: new URL(fake.url), fetchFn: fetch as never })
+
+    // Case A: the session sat idle for an hour, then the first call needed a renewal
+    await sf.token()
+    t += 3_600_000
+    await sf.token()
+    oauth.expireAccess()
+    await renew()
+    expect(log).toHaveBeenLastCalledWith('info', '[mcp-sdk] OAuth refresh ok', expect.objectContaining({ upstream: 'design', userId: USER, refreshWithin10s: false, pauseMs: 3_600_000, sinceRequestMs: 3_600_000, sinceRefreshMs: null, result: 'ok', sharedBy: 1 }))
+
+    // Case B: mid use, another renewal 2 s later
+    t += 2_000
+    await sf.token()
+    oauth.expireAccess()
+    await renew()
+    expect(log).toHaveBeenLastCalledWith('info', '[mcp-sdk] OAuth refresh ok', expect.objectContaining({ refreshWithin10s: true, sinceRequestMs: 2_000, sinceRefreshMs: 2_000, pauseMs: 2_000 }))
+
+    // Ten seconds later it does not count as "just ran" any more
+    t += 20_000
+    await sf.token()
+    oauth.expireAccess()
+    await renew()
+    expect(log).toHaveBeenLastCalledWith('info', '[mcp-sdk] OAuth refresh ok', expect.objectContaining({ refreshWithin10s: false }))
+  })
+
+  it('parallel 401s share one renewal and the line says how many calls it served', async () => {
+    await connectSession()
+    const log = vi.fn()
+    const sf = singleFlightAuth(provider(), 'share-key', { who: { userId: USER, upstreamId: UP, slug: 'design' }, log })
+    const renew = () => sf.onUnauthorized!({ response: new Response(null, { status: 401 }), serverUrl: new URL(fake.url), fetchFn: fetch as never })
+    const before = refreshGrants()
+    oauth.expireAccess()
+    await Promise.all([renew(), renew(), renew()])
+    expect(refreshGrants() - before).toBe(1)
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(log.mock.calls[0]![2]).toMatchObject({ sharedBy: 3, result: 'ok', grantRequests: 1 })
   })
 })

@@ -427,8 +427,8 @@ export async function testUpstream(rt: Runtime, who: Who, id: string): Promise<U
     notifyToolsChanged(who.id)
     return { ok: true, tools: r.tools.map(t => ({ name: t.name, ...(t.description ? { description: t.description } : {}) })), latencyMs: Math.round(performance.now() - t0) }
   } catch (e) {
-    const c = classifyError(e, { hasAuth: row.authType !== 'none' })
-    if (c.auth) h.failure('auth'); else if (c.counts) h.failure(c.code === 'timeout' ? 'timeout' : c.status && c.status >= 500 ? 'http5xx' : 'connect')
+    const c = classifyError(e, { hasAuth: row.authType !== 'none', upstream: { name: row.name, lastError: row.lastError } })
+    if (c.auth) h.failure('auth', c.reason); else if (c.counts) h.failure(c.code === 'timeout' ? 'timeout' : c.status && c.status >= 500 ? 'http5xx' : 'connect')
     const code = c.code === 'cancelled' ? 'upstream_error' : c.code
     return { ok: false, errorCode: code, message: c.message, latencyMs: Math.round(performance.now() - t0) }
   }

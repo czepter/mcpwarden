@@ -1,7 +1,7 @@
 // OAuth against an upstream MCP server: connect flow (discovery, dynamic registration, PKCE), refresh on 401, reconnect and
 // the protections around the callback (single-use state, bound to the user who started the flow).
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import type { UpstreamDetail, UpstreamOAuthStart, UpstreamTestResult } from '#shared/api-types'
+import type { AuditList, UpstreamDetail, UpstreamOAuthStart, UpstreamTestResult } from '#shared/api-types'
 import { startFakeHttp, type FakeHttp } from '../fixtures/fake-upstream/http'
 import type { FakeOAuth } from '../fixtures/fake-upstream/oauth'
 import { api, createInstance, createUser, signUpFirstAdmin, startServer, type ApiClient, type TestInstance, type TestServer } from './harness'
@@ -87,6 +87,42 @@ it('a revoked refresh token turns the upstream into auth_expired; reconnecting r
 
   await callback(admin, await authorize(admin, up.id))
   expect((await test(admin, up.id)).ok).toBe(true)
+})
+
+it('a failed renewal leaves its cause on the upstream and in the audit trail, and the message names upstream and reason', async () => {
+  const up = await create(admin, 'oa-cause')
+  await callback(admin, await authorize(admin, up.id))
+  expect((await test(admin, up.id)).ok).toBe(true)
+  expect((await detail(admin, up.id)).lastError).toBeNull()
+  const secrets = Object.values(oauth.stats).flat().filter((v): v is string => typeof v === 'string' && /^(at|rt)-/.test(v))
+
+  oauth.expireAccess()
+  oauth.revokeRefresh()
+  const failed = await test(admin, up.id)
+  expect(failed).toMatchObject({ ok: false, errorCode: 'unauthorized' })
+  expect(failed.message).toContain('„oa-cause“')
+  expect(failed.message).toContain('invalid_grant')
+
+  const d = await detail(admin, up.id)
+  expect(d.status).toBe('auth_expired')
+  expect(d.statusReason).toContain('invalid_grant')
+  expect(d.lastError).toMatch(/^Token-Erneuerung fehlgeschlagen: Refresh-Token widerrufen oder abgelaufen \(invalid_grant, HTTP 400\) · \d{4}-\d\d-\d\dT[\d:.]+Z · Upstream „oa-cause“$/)
+
+  const audit = (await admin.request('/api/audit?category=auth')).json as AuditList
+  const entry = audit.items.find(i => i.action === 'upstream.oauth_refresh_failed' && i.targetId === up.id)
+  expect(entry).toMatchObject({ actorKind: 'system', category: 'auth', result: 'denied', targetType: 'upstream', targetLabel: 'oa-cause', scope: 'user' })
+
+  // The session is gone now: the next call renews nothing, but still says why
+  const again = await test(admin, up.id)
+  expect(again).toMatchObject({ ok: false, errorCode: 'unauthorized' })
+  expect(again.message).toContain('„oa-cause“')
+  expect(again.message).toContain('invalid_grant')
+  expect(JSON.stringify([d, audit, failed, again])).not.toMatch(new RegExp(secrets.join('|') || 'no-secrets'))
+
+  // Reconnecting repairs it and clears the cause
+  await callback(admin, await authorize(admin, up.id))
+  expect((await test(admin, up.id)).ok).toBe(true)
+  expect(await detail(admin, up.id)).toMatchObject({ status: 'healthy', lastError: null })
 })
 
 it('the callback state is single use, bound to the user and answers with a redirect only', async () => {
