@@ -97,8 +97,8 @@ export class GatewayCore implements ToolSource {
         const stale = this.d.catalog.cached(up)
         status = (e as { breaker?: boolean }).breaker ? 'breaker_open' : 'upstream_error'
         if (!(e as { breaker?: boolean }).breaker) {
-          const c = classifyError(e, { hasAuth: up.authType !== 'none' })
-          h.failure(c.auth ? 'auth' : c.code === 'timeout' ? 'timeout' : c.status && c.status >= 500 ? 'http5xx' : 'connect')
+          const c = classifyError(e, { hasAuth: up.authType !== 'none', upstream: { name: up.name, lastError: up.lastError } })
+          h.failure(c.auth ? 'auth' : c.code === 'timeout' ? 'timeout' : c.status && c.status >= 500 ? 'http5xx' : 'connect', c.reason)
         }
         if (!stale) { this.stat(ctx, up, up.slug, { kind: 'list', status, totalMs: Math.round(performance.now() - u0) }); return [] }
         tools = stale.tools
@@ -163,8 +163,8 @@ export class GatewayCore implements ToolSource {
       }))
     } catch (e) {
       if (e instanceof PoolLimitError) { h.breaker.cancelProbe(); return fail('limit', 'Verbindungslimit erreicht', 'upstream_error') }
-      const c = classifyError(e, { hasAuth: up.authType !== 'none', aborted: opts.signal.aborted })
-      if (c.auth) h.failure('auth')
+      const c = classifyError(e, { hasAuth: up.authType !== 'none', aborted: opts.signal.aborted, upstream: { name: up.name, lastError: up.lastError } })
+      if (c.auth) h.failure('auth', c.reason)
       else if (c.counts) h.failure(c.code === 'timeout' ? 'timeout' : c.status && c.status >= 500 ? 'http5xx' : 'connect')
       else h.breaker.cancelProbe()
       const status: CallStatRow['status'] = c.code === 'timeout' ? 'timeout' : 'upstream_error'
