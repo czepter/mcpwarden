@@ -327,6 +327,13 @@ export type SingleFlightOptions = {
   now?: () => number
 }
 
+/** A provider that can re-read what is stored (`UpstreamOAuthProvider`); other providers are renewed without that look. */
+type Reloadable = { adoptStored(): Promise<boolean> }
+const reloadable = (p: unknown): p is Reloadable => typeof (p as Partial<Reloadable>)?.adoptStored === 'function'
+
+/** An `AuthProvider` for the transport plus the fetch to hand to that transport (it notes which access token a 401 answered). */
+export type SingleFlightAuth = AuthProvider & { wrapFetch: (f: FetchFn) => FetchFn }
+
 /**
  * `AuthProvider` for a transport that serializes the token renewal per upstream. The SDK renews on every 401 on its own,
  * so parallel calls with an expired access token would each spend the same refresh token: with rotating refresh tokens
@@ -338,14 +345,20 @@ export type SingleFlightOptions = {
  * Every attempt writes one `[mcp-sdk] OAuth` line: upstream, user, the pause since the last request and the last good
  * renewal, whether another renewal ran in the last 10 s, how many calls shared this one, and the result. A long pause
  * without a recent renewal points at an expired session; short gaps with recent renewals at a race.
+ *
+ * Before a renewal starts the stored session is read again, and a 401 whose request carried an access token that is not the
+ * current one (it was sent before another call renewed, or before another connection stored a newer session) does not renew
+ * at all: the transport just retries with the current token. So two parallel calls on an expired token cost exactly one renewal.
  */
-export function singleFlightAuth(provider: OAuthClientProvider, key: string, opts: SingleFlightOptions | number = {}): AuthProvider {
+export function singleFlightAuth(provider: OAuthClientProvider, key: string, opts: SingleFlightOptions | number = {}): SingleFlightAuth {
   const o: SingleFlightOptions = typeof opts === 'number' ? { retryDelayMs: opts } : opts
   const now = o.now ?? Date.now
   const retryDelayMs = o.retryDelayMs ?? 400
   const log = o.log ?? ((level, msg, fields) => logger[level](msg, fields))
   const who = o.who
   const ago = (t: number | undefined, at: number) => (t === undefined ? null : Math.max(0, at - t))
+  /** Access token each 401 answered (set by the wrapped fetch). */
+  const sentWith = new WeakMap<Response, string | undefined>()
 
   const renew = async (ctx: Parameters<NonNullable<AuthProvider['onUnauthorized']>>[0], flight: Flight) => {
     const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(ctx.response)
@@ -359,6 +372,18 @@ export function singleFlightAuth(provider: OAuthClientProvider, key: string, opt
       upstream: who?.slug ?? who?.name ?? who?.upstreamId ?? null, upstreamId: who?.upstreamId ?? null, userId: who?.userId ?? null,
       pauseMs: known.length ? Math.min(...known) : null, sinceRequestMs, sinceRefreshMs,
       refreshWithin10s: a.lastFlightEndAt !== undefined && startedAt - a.lastFlightEndAt <= RECENT_REFRESH_MS,
+    }
+    // Look at what is stored before spending a refresh token: someone else may have renewed already
+    const carried = (await provider.tokens())?.access_token
+    let adopted = false
+    if (reloadable(provider)) {
+      try { adopted = await provider.adoptStored() } catch (e) { log('warn', '[mcp-sdk] OAuth refresh: could not re-read the stored session, using the cached one', { ...base, error: e instanceof Error ? e.name : 'error' }) }
+    }
+    const current = (await provider.tokens())?.access_token
+    const sent = sentWith.has(ctx.response) ? sentWith.get(ctx.response) : carried
+    if (current && sent && sent !== current) {
+      log('info', '[mcp-sdk] OAuth refresh skipped', { ...base, result: 'skipped', reason: adopted ? 'renewed_elsewhere' : 'stale_request', sharedBy: flight.joined })
+      return
     }
     for (let attempt = 0; ; attempt++) {
       const seen: Seen[] = []
@@ -387,6 +412,11 @@ export function singleFlightAuth(provider: OAuthClientProvider, key: string, opt
     }
   }
   return {
+    wrapFetch: f => async (url, init) => {
+      const res = await f(url, init)
+      if (res.status === 401) sentWith.set(res, new Headers(init?.headers).get('authorization')?.replace(/^Bearer\s+/i, '') ?? undefined)
+      return res
+    },
     token: async () => {
       const a = activityOf(key)
       a.prevRequestAt = a.lastRequestAt
