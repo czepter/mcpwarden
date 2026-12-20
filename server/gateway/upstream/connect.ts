@@ -3,7 +3,7 @@ import type { AuthProvider, OAuthClientProvider, Transport } from '@modelcontext
 import type { FetchLike } from '../net/safe-fetch'
 import { mergeTimeouts } from '../config'
 import { classifyError, CredentialsMissingError, OAuthReauthError } from './errors'
-import { singleFlightAuth, type RefreshFailedEvent } from './oauth'
+import { singleFlightAuth, type RefreshFailedEvent, type SingleFlightAuth } from './oauth'
 import { withRetry } from './retry'
 import type { UpstreamRow } from './types'
 import { RestClient, type RestToolRow } from '../rest/adapter'
@@ -51,9 +51,11 @@ export function authHeaders(up: UpstreamRow, c: Credentials): Record<string, str
  */
 function httpTransport(kind: 'streamable' | 'sse', url: URL, headers: Record<string, string>, safeFetch: FetchLike, authProvider?: AuthProvider): Transport {
   const requestInit = { headers }
+  // OAuth: the same safeFetch, wrapped so that a 401 can tell which access token it answered (see singleFlightAuth)
+  const fetch = (authProvider as Partial<SingleFlightAuth> | undefined)?.wrapFetch?.(safeFetch) ?? safeFetch
   return kind === 'streamable'
-    ? new StreamableHTTPClientTransport(url, { fetch: safeFetch, requestInit, authProvider })
-    : new SSEClientTransport(url, { fetch: safeFetch, requestInit, authProvider })
+    ? new StreamableHTTPClientTransport(url, { fetch, requestInit, authProvider })
+    : new SSEClientTransport(url, { fetch, requestInit, authProvider })
 }
 
 export type Connected = { client: Client, transport: 'streamable' | 'sse' | 'stdio' | 'rest' }
