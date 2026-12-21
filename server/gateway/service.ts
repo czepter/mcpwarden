@@ -25,6 +25,7 @@ import { LimitReached, SlugTaken, type NewUpstream } from './upstream/repo'
 import type { Runtime } from './runtime'
 import { getMasterKey } from '../utils/master-key'
 import { notifyToolsChanged, closeUserStreams } from '../mcp/notify'
+import { clientKey } from '../auth/auth-context'
 import { UUID_RE } from '../auth/dcr-store'
 import { runUserBanned, runUserDeleted, runUserDisabled } from '../utils/user-lifecycle'
 import type { upstream as upstreamTable } from '../db/schema'
@@ -487,11 +488,13 @@ export async function dashboard(rt: Runtime, who: Who, deps: { connections: Arra
   if (!isStatsWindow(window)) throw bad('window', 'window ungültig (5m, 1h, 24h, 7d)')
   const usage = await rt.repo.dashboardUsage(who.id, now)
   const pats = await rt.repo.patNames(who.id)
-  const toolMode = await rt.repo.getToolMode(who.id)
+  const accountMode = await rt.repo.getToolMode(who.id)
+  const overrides = await rt.repo.listClientToolModes(who.id)
   const metaTokens = metaContextTokens([GET_STATS_DEF])
   const clients: Dashboard['clients'] = []
   const mk = (kind: 'oauth' | 'pat', id: string, name: string, allowlisted: boolean | null, key: string, lastUsed: Date | null, deviceName: string | null = null) => {
     const u = usage.get(key)
+    const toolMode = overrides.get(clientKey(kind, id)) ?? accountMode
     const last = u?.lastTs && (!lastUsed || u.lastTs > lastUsed) ? u.lastTs : lastUsed
     clients.push({
       kind, id, name, deviceName, allowlisted, active: !!last && now.getTime() - last.getTime() < ACTIVE_WINDOW_MS, lastActiveAt: iso(last),

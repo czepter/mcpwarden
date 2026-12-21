@@ -13,7 +13,7 @@ const text = (r: { content?: unknown }) => (r.content as Array<{ text?: string }
 describe('meta-tool mode', () => {
   let h: ReturnType<typeof makeGateway>
   const modes = new Map<string, ToolMode>()
-  const mk = () => (h = makeGateway({ getToolMode: async u => modes.get(u) ?? 'direct', statsRead: async () => ({}) as never }))
+  const mk = () => (h = makeGateway({ getToolMode: async c => modes.get(c.userId) ?? 'direct', statsRead: async () => ({}) as never }))
   afterEach(async () => { modes.clear(); await h.gw.shutdown(500) })
 
   it('direct mode: full catalog, meta tools do not exist', async () => {

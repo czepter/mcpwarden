@@ -47,7 +47,7 @@
     "kindToken": "Token",
     "never": "nie",
     "contextTokens": "ca. {n} Tokens",
-    "contextTokensMeta": "{n} Tokens, Meta-Modus",
+    "contextTokensMeta": "{n} Tokens, Nur Suche",
     "revoke": "Widerrufen",
     "revokeLabel": "{name} widerrufen",
     "confirmTitle": "Zugriff widerrufen?",

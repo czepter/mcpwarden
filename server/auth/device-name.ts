@@ -36,10 +36,14 @@ export async function setConnectionDevice(db: Db, userId: string, clientId: stri
     .onConflictDoUpdate({ target: [oauthConnectionDevice.userId, oauthConnectionDevice.clientId], set: { deviceName: name, updatedAt: new Date() } })
 }
 
+/** `false` = the user has no consent with this client. */
+export async function ownsConnection(db: Db, userId: string, clientId: string): Promise<boolean> {
+  return (await db.select({ id: oauthConsent.id }).from(oauthConsent).where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId))).limit(1)).length > 0
+}
+
 /** `false` = the user has no consent with this client (nothing to rename). */
 export async function renameConnection(db: Db, userId: string, clientId: string, name: string | null): Promise<boolean> {
-  const own = await db.select({ id: oauthConsent.id }).from(oauthConsent).where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId))).limit(1)
-  if (own.length === 0) return false
+  if (!(await ownsConnection(db, userId, clientId))) return false
   await setConnectionDevice(db, userId, clientId, name)
   return true
 }

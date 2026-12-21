@@ -1,4 +1,4 @@
-import type { AuditItem, DashboardClient, CallOutcome, Dashboard, LinkInfo, StatsSummary, StatsWindow } from '#shared/api-types'
+import type { AuditItem, DashboardClient, CallOutcome, Dashboard, LinkInfo, StatsSummary, StatsWindow, ToolMode } from '#shared/api-types'
 import { WINDOW_FACTOR, WINDOW_MIN, series24 } from '../stats-data'
 import { getState, role, scenario } from '../state'
 import { err, json, route } from '../util'
@@ -27,10 +27,11 @@ export const dashboardHandlers = [
         upstreamId: u.id, slug: u.slug, name: u.name, status: u.status, setup: u.setup, nextRetryAt: u.nextRetryAt,
         statusReason: u.statusReason ?? (u.setup === 'awaiting_auth' ? 'Zugangsdaten fehlen noch' : u.setup === 'awaiting_approval' ? 'Wartet auf Freigabe' : null),
       }))
+    const modeOf = (o: ToolMode | null | undefined): ToolMode => o ?? s.toolMode ?? 'direct'
     const clients: DashboardClient[] = empty ? [] : s.connections.map((c, i) => ({
-      kind: 'oauth' as const, id: c.clientId, name: c.name, deviceName: c.deviceName ?? null, allowlisted: c.allowlisted, active: c.active, lastActiveAt: c.lastUsedAt, callsPerMin: c.active ? 4 + i : 0, contextTokensEstimate: s.toolMode === 'meta' ? 310 : 1800 + i * 420, toolMode: s.toolMode ?? 'direct',
+      kind: 'oauth' as const, id: c.clientId, name: c.name, deviceName: c.deviceName ?? null, allowlisted: c.allowlisted, active: c.active, lastActiveAt: c.lastUsedAt, callsPerMin: c.active ? 4 + i : 0, contextTokensEstimate: modeOf(c.toolMode) === 'meta' ? 310 : 1800 + i * 420, toolMode: modeOf(c.toolMode),
     }))
-    if (!empty) s.pats.filter(p => !p.revokedAt).slice(0, 1).forEach(p => clients.push({ kind: 'pat', id: p.id, name: p.name, deviceName: p.deviceName ?? null, allowlisted: null, active: true, lastActiveAt: p.lastUsedAt, callsPerMin: 2, contextTokensEstimate: s.toolMode === 'meta' ? 310 : 2100, toolMode: s.toolMode ?? 'direct' }))
+    if (!empty) s.pats.filter(p => !p.revokedAt).slice(0, 1).forEach(p => clients.push({ kind: 'pat', id: p.id, name: p.name, deviceName: p.deviceName ?? null, allowlisted: null, active: true, lastActiveAt: p.lastUsedAt, callsPerMin: 2, contextTokensEstimate: modeOf(p.toolMode) === 'meta' ? 310 : 2100, toolMode: modeOf(p.toolMode) }))
     void nothing
     const perMin = Math.round(15.8 * 10) / 10
     const kpis = empty ? { clientsActive: 0, clientsTotal: 0, callsPerMin: 0, successRate: 1, overheadP95Ms: 0 }

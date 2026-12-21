@@ -1,5 +1,6 @@
 import type { MeSettings, ThemePreference } from '#shared/api-types'
 import { getRuntime } from '../../gateway/runtime'
+import { notifyToolsChanged } from '../../mcp/notify'
 import { apiError, noStore, readObject } from '../../utils/api'
 import { requireUser } from '../../utils/session'
 
@@ -23,7 +24,10 @@ export default defineEventHandler(async (event): Promise<MeSettings> => {
     ...(typeof body.notifyWeekly === 'boolean' ? { notifyWeekly: body.notifyWeekly } : {}),
     ...(body.theme !== undefined ? { theme: body.theme as ThemePreference } : {}),
   }
-  if (body.toolMode === 'direct' || body.toolMode === 'meta') await rt.repo.setToolMode(user.id, body.toolMode)
+  if (body.toolMode === 'direct' || body.toolMode === 'meta') {
+    await rt.repo.setToolMode(user.id, body.toolMode)
+    notifyToolsChanged(user.id)
+  }
   if (Object.keys(rest).length) await rt.repo.patchPrefs(user.id, rest)
   const p = await rt.repo.getPrefs(user.id)
   return { notifyStatusMail: p.notifyStatusMail, notifyNewClient: p.notifyNewClient, notifyWeekly: p.notifyWeekly, theme: p.theme, toolMode: await rt.repo.getToolMode(user.id) } satisfies MeSettings

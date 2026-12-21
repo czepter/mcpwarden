@@ -14,6 +14,7 @@ import { OAuthVault } from './upstream/oauth'
 import { GatewayRepo } from './upstream/repo'
 import type { UpstreamRow } from './upstream/types'
 import { getDb } from '../db'
+import { clientKeyOf } from '../auth/auth-context'
 import { getMasterKey } from '../utils/master-key'
 import { audit } from '../utils/audit'
 import { getMailer } from '../mail'
@@ -89,7 +90,7 @@ async function create(): Promise<Runtime> {
       await repo.updateUpstream(up.userId, up.id, { url })
       await audit(repo, { userId: up.userId, actor: 'system', action: 'upstream.update', targetType: 'upstream', targetId: up.id, targetLabel: up.name, meta: { change: 'https_upgrade' } }, log)
     },
-    getToolMode: userId => repo.getToolMode(userId),
+    getToolMode: ctx => repo.getEffectiveToolMode(ctx.userId, clientKeyOf(ctx)),
     log,
     onOAuthRefreshFailed: async (ev) => {
       // Only the cause (OAuth error code, HTTP status) and the time: no token, no response body

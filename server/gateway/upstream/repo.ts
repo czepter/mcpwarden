@@ -5,7 +5,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, max, notInArray, or, sql } from 'drizzle-orm'
 import type { Db } from '../../db'
-import { appSetting, auditLog, callStat, callStatHourly, personalAccessToken, upstream, upstreamOauth, upstreamRestTool, upstreamSecret, upstreamTool, user, userGatewayLimits, userInvite, userPreference } from '../../db/schema'
+import { appSetting, auditLog, callStat, callStatHourly, clientToolMode, personalAccessToken, upstream, upstreamOauth, upstreamRestTool, upstreamSecret, upstreamTool, user, userGatewayLimits, userInvite, userPreference } from '../../db/schema'
 import { ACTIVE_WINDOW_MS, DEFAULT_LIMITS, INVITE_TTL_DAYS, ROLLUP_BUCKETS_MS, STATS } from '../config'
 import type { Timeouts } from '../config'
 import type { CallStatRow } from '../stats/buffer'
@@ -84,6 +84,24 @@ export class GatewayRepo implements GatewayStore {
   }
   async setToolMode(userId: string, mode: ToolMode) {
     await this.db.insert(userPreference).values({ userId, toolMode: mode }).onConflictDoUpdate({ target: userPreference.userId, set: { toolMode: mode, updatedAt: new Date() } })
+  }
+  /** Override of this connection, otherwise the account default. */
+  async getEffectiveToolMode(userId: string, clientKey: string): Promise<ToolMode> {
+    const [r] = await this.db.select({ v: clientToolMode.toolMode }).from(clientToolMode).where(and(eq(clientToolMode.userId, userId), eq(clientToolMode.clientKey, clientKey)))
+    return r ? r.v as ToolMode : this.getToolMode(userId)
+  }
+  /** `null` removes the override (the account default applies again). Ownership of the connection is checked by the caller. */
+  async setClientToolMode(userId: string, clientKey: string, mode: ToolMode | null) {
+    if (mode === null) {
+      await this.db.delete(clientToolMode).where(and(eq(clientToolMode.userId, userId), eq(clientToolMode.clientKey, clientKey)))
+      return
+    }
+    await this.db.insert(clientToolMode).values({ userId, clientKey, toolMode: mode }).onConflictDoUpdate({ target: [clientToolMode.userId, clientToolMode.clientKey], set: { toolMode: mode, updatedAt: new Date() } })
+  }
+  /** Overrides of this user, by client key. */
+  async listClientToolModes(userId: string): Promise<Map<string, ToolMode>> {
+    const rows = await this.db.select().from(clientToolMode).where(eq(clientToolMode.userId, userId))
+    return new Map(rows.map(r => [r.clientKey, r.toolMode as ToolMode]))
   }
   /** Preferences of F4 (mail switches, theme). Defaults apply while the row is missing. */
   async getPrefs(userId: string): Promise<{ notifyStatusMail: boolean, notifyNewClient: boolean, notifyWeekly: boolean, theme: 'system' | 'light' | 'dark' }> {

@@ -14,6 +14,10 @@ export type AuthContext = {
   upstreamIds?: string[] // PAT only: restricts to these upstreams; absent = all
 }
 
+/** Stable identity of a connection (OAuth client or PAT), independent of single access tokens: key of the per-connection settings. */
+export const clientKey = (kind: AuthContext['tokenType'], id: string) => `${kind}:${id}`
+export const clientKeyOf = (ctx: AuthContext) => clientKey(ctx.tokenType, ctx.tokenType === 'oauth' ? ctx.clientId! : ctx.tokenId)
+
 const KEY = 'authContext'
 
 export function toAuthInfo(ctx: AuthContext, token: string): AuthInfo {

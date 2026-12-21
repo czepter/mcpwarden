@@ -1,5 +1,6 @@
 /**
- * Meta-tool mode (per user, `user_preference.tool_mode = 'meta'`): instead of the whole catalog the client sees only
+ * Meta-tool mode (effective mode 'meta': the override of the connection in `client_tool_mode`, otherwise the account default
+ * `user_preference.tool_mode`): instead of the whole catalog the client sees only
  * `find_tools`, `describe_tool` and `invoke_tool` (plus the always visible built-in tools such as `get_stats`).
  * This is a thin layer in front of the real tool source: `invoke_tool` calls `inner.callTool`, so the checks that matter
  * (tool exists, belongs to the caller, enabled, upstream ready, token restriction, limits, breaker) run on EVERY call exactly
@@ -41,7 +42,8 @@ export const metaContextTokens = (extra: ToolDef[] = []) => Math.round(JSON.stri
 
 export type MetaDeps = {
   inner: ToolSource
-  getMode: (userId: string) => Promise<ToolMode>
+  /** Effective mode of the calling connection. */
+  getMode: (ctx: AuthContext) => Promise<ToolMode>
   /** Tools that stay directly visible in meta mode (built-in management/statistics tools). */
   alwaysVisible?: () => ToolDef[]
   stats?: StatsBuffer
@@ -62,7 +64,7 @@ export class MetaToolSource implements ToolSource {
   }
 
   async listTools(ctx: AuthContext): Promise<ToolDef[]> {
-    if (await this.d.getMode(ctx.userId) !== 'meta') return this.d.inner.listTools(ctx)
+    if (await this.d.getMode(ctx) !== 'meta') return this.d.inner.listTools(ctx)
     const t0 = performance.now()
     const out = [...META_DEFS, ...(this.d.alwaysVisible?.() ?? [])]
     this.record(ctx, null, 'ok', t0, JSON.stringify(out).length)
@@ -71,7 +73,7 @@ export class MetaToolSource implements ToolSource {
 
   async callTool(ctx: AuthContext, name: string, args: Record<string, unknown>, opts: { signal: AbortSignal }): Promise<CallToolResult> {
     // In direct mode the meta tools do not exist: the inner source rejects the name like any unknown tool.
-    if (!META_TOOL_NAMES.includes(name) || await this.d.getMode(ctx.userId) !== 'meta') return this.d.inner.callTool(ctx, name, args, opts)
+    if (!META_TOOL_NAMES.includes(name) || await this.d.getMode(ctx) !== 'meta') return this.d.inner.callTool(ctx, name, args, opts)
     const t0 = performance.now()
     const reqBytes = JSON.stringify(args ?? {}).length
     const done = (res: CallToolResult, status: CallStatRow['status'] = res.isError ? 'tool_error' : 'ok') => {

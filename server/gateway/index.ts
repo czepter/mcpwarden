@@ -33,8 +33,8 @@ export type GatewayOptions = {
   notifyChanged?: (userId: string) => void
   /** An http upstream answered with a pure HTTPS upgrade: store the https URL so the credentials stop going out over http. */
   onUrlUpgraded?: (up: UpstreamRow, url: string) => Promise<void>
-  /** Per-user tool mode ('direct' | 'meta'). Without it the gateway always serves the full catalog. */
-  getToolMode?: (userId: string) => Promise<import('#shared/api-types').ToolMode>
+  /** Effective tool mode ('direct' | 'meta') of the calling connection. Without it the gateway always serves the full catalog. */
+  getToolMode?: (ctx: import('./ports').AuthContext) => Promise<import('#shared/api-types').ToolMode>
   log?: (msg: string, err?: unknown) => void
   now?: () => number
   /** Idle limit of the pool connections (default POOL_IDLE_MS) and interval of the cleanup loop (default 60 s); for tests. */

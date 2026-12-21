@@ -3,7 +3,7 @@ import type {
   AuditList, AuthSession, DeviceVerification, Capabilities, PublicConfig, MeSettings, ConnectionList, ConsentInfo, Dashboard, DcrMode, DcrPolicy, InviteInfo, InviteCreated,
   InviteList, LinkInfo, LinkTestResult, OAuthClientAdminList, PatCreateInput, PatCreated, PatList, SecretInput, SecretResult,
   AdminStats, HealthHistory, UpstreamStats, StatsSummary, StatsWindow, StdioDraft, UpstreamAuthProbe, UpstreamOAuthStart, UpstreamTestResult, UpstreamToolList, UpstreamDetail, UpstreamInput, UpstreamList, UpstreamPatch, UpstreamToolItem, AdminUser,
-  UpstreamImportInput, UpstreamImportResult, UpstreamTagList,
+  UpstreamImportInput, UpstreamImportResult, UpstreamTagList, ToolMode,
 } from '#shared/api-types'
 import { API_PATHS } from '#shared/api-types'
 import { ApiError, del, get, http, patch, post, put } from './http'
@@ -64,9 +64,11 @@ export const meApi = {
   createPat: (b: PatCreateInput) => post<PatCreated>(API_PATHS.pats, b),
   revokePat: (id: string) => del(`${API_PATHS.pats}/${enc(id)}`),
   renamePat: (id: string, deviceName: string | null) => patch<unknown>(`${API_PATHS.pats}/${enc(id)}`, { deviceName }),
+  setPatToolMode: (id: string, toolMode: ToolMode | null) => patch<unknown>(`${API_PATHS.pats}/${enc(id)}`, { toolMode }),
   connections: () => get<ConnectionList>(API_PATHS.connections),
   revokeConnection: (clientId: string) => del(`${API_PATHS.connections}/${enc(clientId)}`),
   renameConnection: (clientId: string, deviceName: string | null) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, { deviceName }),
+  setConnectionToolMode: (clientId: string, toolMode: ToolMode | null) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, { toolMode }),
 }
 
 export const upstreamApi = {

@@ -3,7 +3,7 @@ import { login } from './helpers'
 
 test.use({ viewport: { width: 1440, height: 900 } })
 
-test('Tool mode: Meta-Tools can be selected, persists across reload and shows in the dashboard', async ({ page }) => {
+test('Tool mode: search only can be selected, persists across reload and shows in the dashboard', async ({ page }) => {
   await login(page)
   await page.goto('/settings/connections')
   const direct = page.getByTestId('mode-direct')
@@ -12,13 +12,29 @@ test('Tool mode: Meta-Tools can be selected, persists across reload and shows in
   await expect(meta).toBeEnabled()
   await expect(direct).toBeChecked()
   await meta.check()
-  await expect(page.getByText('Tool-Modus: Meta-Tools.')).toBeVisible()
+  await expect(page.getByText('Standard: Nur Suche.')).toBeVisible()
   await expect(meta).toBeChecked()
   await page.reload()
   await expect(page.getByTestId('mode-meta')).toBeChecked()
   await page.goto('/')
-  await expect(page.getByText('310 Tokens, Meta-Modus').first()).toBeVisible()
+  await expect(page.getByText('310 Tokens, Nur Suche').first()).toBeVisible()
   await page.goto('/settings/connections')
   await page.getByTestId('mode-direct').check()
-  await expect(page.getByText('Tool-Modus: Direkt.')).toBeVisible()
+  await expect(page.getByText('Standard: Alle Tools.')).toBeVisible()
+})
+
+test('Tool mode per connection: one client switches to search only, the others keep the default', async ({ page }) => {
+  await login(page)
+  await page.goto('/settings/connections')
+  const select = page.getByRole('combobox', { name: 'Tool-Modus für Cursor' })
+  await expect(select).toHaveValue('')
+  await select.selectOption('meta')
+  await expect(page.getByText('Tool-Modus für Cursor gespeichert.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('combobox', { name: 'Tool-Modus für Cursor' })).toHaveValue('meta')
+  await expect(page.getByRole('combobox', { name: 'Tool-Modus für Claude Code' })).toHaveValue('')
+  await page.goto('/settings/tokens')
+  const token = page.getByRole('combobox', { name: 'Tool-Modus für nas-cron' })
+  await token.selectOption('direct')
+  await expect(page.getByText('Tool-Modus für nas-cron gespeichert.')).toBeVisible()
 })
