@@ -71,6 +71,8 @@ The helper stores the tokens in `~/.config/mcpwarden/credentials.json` (mode 060
 
 Tool mode per connection: by default a client sees every active tool. Clients that cannot handle long tool lists (bots, small models) can be set to "Nur Suche" (search only): they see only `find_tools`, `describe_tool`, `invoke_tool`, `list_connections` and one `<slug>_list_tools` per ready upstream (plus built-in tools such as `get_stats`). They can search (`find_tools`, optionally within one `connection`) or browse one upstream's tools page by page. Each OAuth client (Settings, Clients) and each personal access token (Settings, Tokens) can override the account default, which is set on the Clients page.
 
+Upstream access per connection: the consent screen asks for the tool mode and which upstreams an OAuth client may use. "All upstreams" (default) includes upstreams added later; otherwise the client gets exactly the selected ones, checked on every request to `/mcp`, and nothing if all of them are deleted. Both can be changed later under Settings, Clients. Personal access tokens take their upstream selection at creation. Device-code sign-ins do not ask; restrict them under Settings, Clients.
+
 Note: manual acceptance with real clients (Claude Code, Cursor) has not been recorded yet; the automated OAuth PKCE flow test is `tests/integration/oauth/flow.test.ts`.
 
 ## Upstreams with OAuth

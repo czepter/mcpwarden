@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { buildConsentInfo, buildConsentScopes, consentRedirect, validateAcceptedScopes } from '../../server/auth/consent'
+import { buildConsentInfo, buildConsentScopes, consentRedirect, validateAcceptedScopes, type ConsentClientInfo } from '../../server/auth/consent'
 import { BUILTIN_ALLOWLIST } from '../../server/auth/dcr-policy'
 import { parseScopeString } from '../../server/auth/scopes'
-import type { ConsentInfo } from '../../shared/api-types'
 
 const base = new URL('http://localhost:3000')
 const claude = { id: 'c1', name: 'Claude Code (x)', redirectUris: ['http://127.0.0.1:5/cb'], registeredAt: new Date('2026-01-01T00:00:00Z'), viaDcr: true }
@@ -51,7 +50,7 @@ describe('validateAcceptedScopes', () => {
 
 describe('buildConsentInfo', () => {
   it('builds the contract shape (loopback, allowlisted, resource)', () => {
-    const info = buildConsentInfo({ client: claude, requestedScopes: ['openid', 'mcp:tools', 'mcpwarden:admin'], allowlist: BUILTIN_ALLOWLIST, baseUrl: base }) satisfies ConsentInfo
+    const info = buildConsentInfo({ client: claude, requestedScopes: ['openid', 'mcp:tools', 'mcpwarden:admin'], allowlist: BUILTIN_ALLOWLIST, baseUrl: base }) satisfies ConsentClientInfo
     expect(info).toEqual({
       client: {
         id: 'c1', name: 'Claude Code (x)', allowlisted: true, viaDcr: true, registeredAt: '2026-01-01T00:00:00.000Z',

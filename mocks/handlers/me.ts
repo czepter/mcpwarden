@@ -1,4 +1,4 @@
-import type { Capabilities, ClientPatchInput, ConnectionList, MeSettings, PatCreated, PatList, PatSummary } from '#shared/api-types'
+import type { Capabilities, ClientPatchInput, ConnectionList, ConnectionPatchInput, MeSettings, PatCreated, PatList, PatSummary } from '#shared/api-types'
 import { currentUser, getState, role, save, scenario, stdioReasonOverride } from '../state'
 import { body, err, json, nid, noContent, route } from '../util'
 
@@ -91,7 +91,12 @@ export const meHandlers = [
   route('patch', '/api/me/connections/:id', async ({ params, request }) => {
     const c = getState().connections.find(x => x.clientId === params.id)
     if (!c) return err(404, 'not_found', 'Nicht gefunden.')
-    return patchClient(c, await body<ClientPatchInput>(request))
+    const b = await body<ConnectionPatchInput>(request)
+    if (b.upstreamIds && (!b.upstreamIds.length || b.upstreamIds.some(i => !getState().upstreams.some(u => u.id === i)))) return err(400, 'invalid_upstreams', 'Unbekannter Upstream.', 'upstreamIds')
+    if (b.upstreamIds !== undefined) { c.upstreamIds = b.upstreamIds; save() }
+    // A body with only `upstreamIds` leaves label and tool mode alone.
+    if (b.upstreamIds !== undefined && b.deviceName === undefined && b.toolMode === undefined) return noContent()
+    return patchClient(c, b)
   }),
   route('get', '/api/me/connections', () => json<ConnectionList>({ items: scenario() === 'empty' ? [] : getState().connections })),
   route('delete', '/api/me/connections/:id', ({ params }) => {

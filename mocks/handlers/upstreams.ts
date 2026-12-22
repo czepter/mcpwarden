@@ -59,7 +59,7 @@ function withStats(s: UpstreamSummary): UpstreamSummary {
   return { ...s, p95Ms: s.status === 'disabled' || s.status === 'unknown' ? null : s.status === 'degraded' ? 1240 : 212, recent: hours, hourly: hours }
 }
 
-function huge(): UpstreamDetail[] {
+export function huge(): UpstreamDetail[] {
   const base = getState().upstreams
   return Array.from({ length: 60 }, (_, i) => ({ ...base[i % base.length]!, id: `h_${i}`, slug: `bulk-${i}`, name: `Bulk ${i}` }))
 }

@@ -1,0 +1,55 @@
+import { expect, test, type Page } from '@playwright/test'
+import { axe, login } from './helpers'
+
+const allow = (page: Page) => page.getByRole('button', { name: 'Zugriff erlauben' })
+const all = (page: Page) => page.getByRole('checkbox', { name: /^Alle Upstreams/ })
+
+test('Consent: restrict upstreams and tool mode, then edit both in the settings', async ({ page }) => {
+  await login(page)
+  // 'cursor' is an existing mock connection without overrides
+  await page.goto('/consent?client_id=cursor&sig=ok')
+  await expect(all(page)).toBeChecked()
+  await expect(page.getByTestId('consent-mode-default')).toBeChecked()
+  await all(page).click()
+  const boxes = page.getByTestId('upstream-list').getByRole('checkbox')
+  const total = await boxes.count()
+  expect(total).toBeGreaterThan(2)
+  await expect(page.getByText(`${total} von ${total} ausgewählt`)).toBeVisible()
+  await page.getByRole('button', { name: 'Keine', exact: true }).click()
+  if (await page.getByRole('checkbox', { name: 'Warnung bestätigen' }).count()) await page.getByRole('checkbox', { name: 'Warnung bestätigen' }).click()
+  await allow(page).click()
+  await expect(page.getByText('Wähle mindestens einen Upstream.')).toBeVisible()
+  await expect(page).not.toHaveURL(/done=/)
+  // keyboard: the list items are reachable and toggle with space
+  await boxes.first().focus()
+  await page.keyboard.press('Space')
+  await boxes.nth(1).click()
+  await page.getByTestId('consent-mode-meta').check()
+  await axe(page)
+  await allow(page).click()
+  await expect(page).toHaveURL(/done=granted/)
+
+  await page.goto('/settings/connections')
+  const row = page.getByRole('row', { name: /Cursor/ })
+  await expect(row.getByText(`2 von ${total}`)).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Tool-Modus für Cursor' })).toHaveValue('meta')
+  await page.getByRole('button', { name: 'Upstreams für Cursor bearbeiten' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(`2 von ${total} ausgewählt`)).toBeVisible()
+  await all(page).click()
+  await dialog.getByRole('button', { name: 'Speichern' }).click()
+  await expect(page.getByText('Upstreams für Cursor gespeichert.')).toBeVisible()
+  await expect(row.getByText('Alle', { exact: true })).toBeVisible()
+})
+
+test('Consent: a failed save grants nothing, deny saves nothing', async ({ page }) => {
+  await login(page)
+  await page.goto('/consent?client_id=agent-savefail&sig=ok')
+  await page.getByRole('checkbox', { name: 'Warnung bestätigen' }).click()
+  await allow(page).click()
+  await expect(page.getByText('Zugriff nicht erteilt.')).toBeVisible()
+  await expect(page).not.toHaveURL(/done=/)
+  await expect(allow(page)).toBeEnabled()
+  await page.getByRole('button', { name: 'Ablehnen' }).click()
+  await expect(page).toHaveURL(/done=denied/)
+})

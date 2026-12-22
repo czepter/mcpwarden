@@ -11,7 +11,7 @@ export type AuthContext = {
   scopes: string[]
   expiresAt: number | null // Unix seconds; PAT: null = never expires
   resource: string // BASE_URL + '/mcp'
-  upstreamIds?: string[] // PAT only: restricts to these upstreams; absent = all
+  upstreamIds?: string[] // restriction of the PAT or OAuth connection to these upstreams; absent = all, empty = none
 }
 
 /** Stable identity of a connection (OAuth client or PAT), independent of single access tokens: key of the per-connection settings. */

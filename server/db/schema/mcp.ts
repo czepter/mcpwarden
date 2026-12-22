@@ -44,6 +44,14 @@ export const oauthConnectionDevice = pgTable('oauth_connection_device', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [primaryKey({ columns: [t.userId, t.clientId] })])
 
+/** Upstream restriction of an OAuth connection (user + client). No row = all upstreams, including future ones; a row = exactly these IDs (empty = none). */
+export const oauthConnectionAccess = pgTable('oauth_connection_access', {
+  userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+  clientId: text('client_id').notNull().references(() => oauthClient.clientId, { onDelete: 'cascade' }),
+  upstreamIds: uuid('upstream_ids').array().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [primaryKey({ columns: [t.userId, t.clientId] })])
+
 export const personalAccessToken = pgTable('personal_access_token', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),

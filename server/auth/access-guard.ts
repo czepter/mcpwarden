@@ -29,6 +29,7 @@ export type OAuthAccessRow = {
   client: { id: string, name: string | null, disabled: boolean } | null
   hasConsent: boolean
   hasLiveRefreshToken: boolean
+  upstreamIds?: string[] | null // restriction of this connection; null/absent = all
 }
 
 export type PatAccessRow = {
@@ -104,6 +105,8 @@ export function createAccessGuard(deps: GuardDeps) {
       userId: row.user.id, role: row.user.role, tokenType: 'oauth', tokenId: claims.jti ?? `${claims.clientId}:${claims.userId}`,
       clientId: claims.clientId, clientName: sanitizeClientName(row.client.name) || null,
       scopes: claims.scopes, expiresAt: claims.expiresAt, resource: deps.resource,
+      // `!= null`: an empty list is a restriction to nothing, never "all".
+      ...(row.upstreamIds != null ? { upstreamIds: row.upstreamIds } : {}),
     }
   }
 

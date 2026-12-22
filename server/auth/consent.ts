@@ -36,6 +36,9 @@ export function validateAcceptedScopes(accepted: readonly unknown[], offered: re
   return { ok: true, granted }
 }
 
+/** The part of `ConsentInfo` that depends only on the client; the route adds the per-user settings. */
+export type ConsentClientInfo = Omit<ConsentInfo, 'suggestedDeviceName' | 'upstreams' | 'toolMode' | 'upstreamIds' | 'defaultToolMode'>
+
 export type ConsentClientInput = {
   id: string
   name: string | null | undefined
@@ -50,7 +53,7 @@ export function buildConsentInfo(input: {
   allowlist: readonly AllowlistPattern[]
   baseUrl: URL
   adminScopeEnabled?: boolean
-}): ConsentInfo {
+}): ConsentClientInfo {
   const { client } = input
   const name = sanitizeClientName(client.name)
   const redirects = client.redirectUris.map(consentRedirect)

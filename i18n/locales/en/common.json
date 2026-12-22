@@ -1,5 +1,17 @@
 {
   "common": {
+    "save": "Save",
+    "upstreamPicker": {
+      "legend": "Upstreams",
+      "all": "All upstreams",
+      "allHint": "Including ones added later.",
+      "selectAll": "Select all",
+      "selectNone": "None",
+      "count": "{n} of {total} selected",
+      "none": "No upstreams yet.",
+      "pick": "Choose at least one upstream.",
+      "disabled": "disabled"
+    },
     "language": "Language",
     "confirm": "Confirm",
     "cancel": "Cancel",

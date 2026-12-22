@@ -53,7 +53,7 @@ export const schemas = {
   ]) satisfies z.ZodType<UpstreamTestResult>,
   pats: z.strictObject({ items: z.array(z.strictObject(patSummary)), limit: z.strictObject({ max: num(), active: num() }) }) satisfies z.ZodType<PatList>,
   patCreated: z.strictObject({ ...patSummary, token: str() }) satisfies z.ZodType<PatCreated>,
-  connections: z.strictObject({ items: z.array(z.strictObject({ clientId: str(), name: str(), deviceName: nstr.optional(), scopes: z.array(str()), redirectHost: str(), allowlisted: bool(), grantedAt: str(), lastUsedAt: nstr, active: bool(), toolMode: z.enum(['direct', 'meta']).nullable() })) }) satisfies z.ZodType<ConnectionList>,
+  connections: z.strictObject({ items: z.array(z.strictObject({ clientId: str(), name: str(), deviceName: nstr.optional(), scopes: z.array(str()), redirectHost: str(), allowlisted: bool(), grantedAt: str(), lastUsedAt: nstr, active: bool(), toolMode: z.enum(['direct', 'meta']).nullable(), upstreamIds: z.array(str()).nullable() })) }) satisfies z.ZodType<ConnectionList>,
   capabilities: z.strictObject({
     mcpUrl: str(), role: z.enum(['admin', 'user']),
     stdio: z.strictObject({ allowed: bool(), reason: z.enum(['instance_disabled', 'not_granted', 'no_capabilities', 'supervisor_unreachable', 'image_slim']).optional() }),
@@ -86,6 +86,7 @@ export const schemas = {
   consent: z.strictObject({
     client: z.strictObject({ id: str(), name: str(), redirects: z.array(z.strictObject({ uri: str(), host: str(), kind: z.enum(['web', 'loopback', 'app']), loopback: bool() })), allowlisted: bool(), registeredAt: str(), viaDcr: bool() }),
     scopes: z.array(z.strictObject({ name: str(), required: bool() })), resource: str(), loopback: bool(), suggestedDeviceName: nstr.optional(),
+    upstreams: z.array(z.strictObject({ id: str(), name: str(), slug: str(), enabled: bool() })), toolMode: z.enum(['direct', 'meta']).nullable(), upstreamIds: z.array(str()).nullable(), defaultToolMode: z.enum(['direct', 'meta']),
   }) satisfies z.ZodType<ConsentInfo>,
   dashboard: z.strictObject({
     clients: z.array(z.strictObject({ kind: z.enum(['oauth', 'pat']), id: str(), name: str(), deviceName: nstr.optional(), allowlisted: z.boolean().nullable(), active: bool(), lastActiveAt: nstr, callsPerMin: num(), contextTokensEstimate: num().nullable(), toolMode: z.enum(['direct', 'meta']).optional() })),

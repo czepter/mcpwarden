@@ -6,11 +6,12 @@ import { clientToolMode } from '../db/schema/gateway'
 import { GatewayRepo } from '../gateway/upstream/repo'
 import { clientKey } from './auth-context'
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/schema/auth'
-import { oauthConnectionDevice, oauthConnectionUse, personalAccessToken } from '../db/schema/mcp'
+import { oauthConnectionAccess, oauthConnectionDevice, oauthConnectionUse, personalAccessToken } from '../db/schema/mcp'
 import { isActive } from './client-meta'
 import { isAllowlisted, redirectHost, sanitizeClientName } from './dcr-policy'
 import { listAllowlist, UUID_RE } from './dcr-store'
 import { generatePat, PAT_LIMIT } from './pat'
+import { setConnectionAccess } from './connection-access'
 
 const toSummary = (r: typeof personalAccessToken.$inferSelect, toolMode: ToolMode | null = null): PatSummary => ({
   id: r.id,
@@ -69,17 +70,21 @@ export async function revokeOAuthGrantsOfUser(db: Db, userId: string): Promise<v
   await db.delete(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId))
   await db.delete(oauthConnectionUse).where(eq(oauthConnectionUse.userId, userId))
   await db.delete(oauthConnectionDevice).where(eq(oauthConnectionDevice.userId, userId))
+  // Only after consents and tokens are gone: lifting the restriction must never widen a still valid connection.
+  await db.delete(oauthConnectionAccess).where(eq(oauthConnectionAccess.userId, userId))
   await db.delete(clientToolMode).where(and(eq(clientToolMode.userId, userId), like(clientToolMode.clientKey, 'oauth:%')))
 }
 
 export async function listConnections(db: Db, userId: string, now: Date): Promise<ConnectionSummary[]> {
-  const [consents, uses, allowlist, devices, modes] = await Promise.all([
+  const [consents, uses, allowlist, devices, modes, access] = await Promise.all([
     db.select({ consent: oauthConsent, client: oauthClient }).from(oauthConsent).innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId)).where(eq(oauthConsent.userId, userId)),
     db.select().from(oauthConnectionUse).where(eq(oauthConnectionUse.userId, userId)),
     listAllowlist(db),
     db.select().from(oauthConnectionDevice).where(eq(oauthConnectionDevice.userId, userId)),
     new GatewayRepo(db).listClientToolModes(userId),
+    db.select().from(oauthConnectionAccess).where(eq(oauthConnectionAccess.userId, userId)),
   ])
+  const accessBy = new Map(access.map(a => [a.clientId, a.upstreamIds]))
   const deviceBy = new Map(devices.map(d => [d.clientId, d.deviceName]))
   const useBy = new Map(uses.map(u => [u.clientId, u.lastUsedAt]))
   return consents
@@ -97,6 +102,7 @@ export async function listConnections(db: Db, userId: string, now: Date): Promis
         lastUsedAt: last?.toISOString() ?? null,
         active: isActive(last, now),
         toolMode: modes.get(clientKey('oauth', client.clientId)) ?? null,
+        upstreamIds: accessBy.get(client.clientId) ?? null,
       } satisfies ConnectionSummary
     })
     .sort((a, b) => b.grantedAt.localeCompare(a.grantedAt))
@@ -110,6 +116,7 @@ export async function revokeConnection(db: Db, userId: string, clientId: string)
   await db.delete(oauthRefreshToken).where(and(eq(oauthRefreshToken.userId, userId), eq(oauthRefreshToken.clientId, clientId)))
   await db.delete(oauthConnectionUse).where(and(eq(oauthConnectionUse.userId, userId), eq(oauthConnectionUse.clientId, clientId)))
   await db.delete(oauthConnectionDevice).where(and(eq(oauthConnectionDevice.userId, userId), eq(oauthConnectionDevice.clientId, clientId)))
+  await setConnectionAccess(db, userId, clientId, null) // after consent and tokens: never widen a still valid connection
   await new GatewayRepo(db).setClientToolMode(userId, clientKey('oauth', clientId), null)
   return true
 }

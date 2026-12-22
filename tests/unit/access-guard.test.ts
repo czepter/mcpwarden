@@ -46,6 +46,13 @@ describe('authenticateMcpRequest: oauth', () => {
     })
     expect(store.touchConnection).toHaveBeenCalledWith('u1', 'c1', NOW)
   })
+  it('upstream restriction of the connection: absent without a row, kept with a row, an empty list stays a restriction', async () => {
+    const ids = async (upstreamIds?: string[] | null) => (await setup({ row: goodRow({ upstreamIds }) }).call('Bearer a.b.c') as { ctx: { upstreamIds?: string[] } }).ctx
+    expect(await ids(null)).not.toHaveProperty('upstreamIds')
+    expect(await ids(undefined)).not.toHaveProperty('upstreamIds')
+    expect((await ids(['up1'])).upstreamIds).toEqual(['up1'])
+    expect((await ids([])).upstreamIds).toEqual([])
+  })
   it('missing / malformed header -> 401 without error code, no DB access', async () => {
     const { call, store } = setup()
     for (const h of [undefined, 'Basic abc', 'Bearer', 'Bearer a b']) {
