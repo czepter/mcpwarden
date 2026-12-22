@@ -4,6 +4,7 @@ import type { ConnectionSummary, PatList, PatSummary, ToolMode } from '../../sha
 import type { Db } from '../db'
 import { clientToolMode } from '../db/schema/gateway'
 import { GatewayRepo } from '../gateway/upstream/repo'
+import { toToolKind } from '#shared/tool-kind'
 import { clientKey } from './auth-context'
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/schema/auth'
 import { oauthConnectionAccess, oauthConnectionDevice, oauthConnectionUse, personalAccessToken } from '../db/schema/mcp'
@@ -11,7 +12,7 @@ import { isActive } from './client-meta'
 import { isAllowlisted, redirectHost, sanitizeClientName } from './dcr-policy'
 import { listAllowlist, UUID_RE } from './dcr-store'
 import { generatePat, PAT_LIMIT } from './pat'
-import { setConnectionAccess } from './connection-access'
+import { clearConnectionAccess } from './connection-access'
 
 const toSummary = (r: typeof personalAccessToken.$inferSelect, toolMode: ToolMode | null = null): PatSummary => ({
   id: r.id,
@@ -84,7 +85,7 @@ export async function listConnections(db: Db, userId: string, now: Date): Promis
     new GatewayRepo(db).listClientToolModes(userId),
     db.select().from(oauthConnectionAccess).where(eq(oauthConnectionAccess.userId, userId)),
   ])
-  const accessBy = new Map(access.map(a => [a.clientId, a.upstreamIds]))
+  const accessBy = new Map(access.map(a => [a.clientId, a]))
   const deviceBy = new Map(devices.map(d => [d.clientId, d.deviceName]))
   const useBy = new Map(uses.map(u => [u.clientId, u.lastUsedAt]))
   return consents
@@ -102,7 +103,8 @@ export async function listConnections(db: Db, userId: string, now: Date): Promis
         lastUsedAt: last?.toISOString() ?? null,
         active: isActive(last, now),
         toolMode: modes.get(clientKey('oauth', client.clientId)) ?? null,
-        upstreamIds: accessBy.get(client.clientId) ?? null,
+        upstreamIds: accessBy.get(client.clientId)?.upstreamIds ?? null,
+        toolKinds: accessBy.get(client.clientId)?.toolKinds?.map(toToolKind) ?? null,
       } satisfies ConnectionSummary
     })
     .sort((a, b) => b.grantedAt.localeCompare(a.grantedAt))
@@ -116,7 +118,7 @@ export async function revokeConnection(db: Db, userId: string, clientId: string)
   await db.delete(oauthRefreshToken).where(and(eq(oauthRefreshToken.userId, userId), eq(oauthRefreshToken.clientId, clientId)))
   await db.delete(oauthConnectionUse).where(and(eq(oauthConnectionUse.userId, userId), eq(oauthConnectionUse.clientId, clientId)))
   await db.delete(oauthConnectionDevice).where(and(eq(oauthConnectionDevice.userId, userId), eq(oauthConnectionDevice.clientId, clientId)))
-  await setConnectionAccess(db, userId, clientId, null) // after consent and tokens: never widen a still valid connection
+  await clearConnectionAccess(db, userId, clientId) // after consent and tokens: never widen a still valid connection
   await new GatewayRepo(db).setClientToolMode(userId, clientKey('oauth', clientId), null)
   return true
 }

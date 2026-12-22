@@ -47,6 +47,7 @@ const accessLabel = (c: ConnectionSummary) => {
   const all = ups.data.value?.items
   return all ? t('settings.connections.upstreamsCount', { n: all.filter(u => c.upstreamIds!.includes(u.id)).length, total: all.length }) : '…'
 }
+const kindsLabel = (c: ConnectionSummary) => c.toolKinds ? t('settings.connections.kindsOnly', { kinds: c.toolKinds.map(k => t(`common.toolKinds.${k}`)).join(', ') }) : ''
 async function doRevoke() {
   if (!revoke.value) return
   try { await meApi.revokeConnection(revoke.value.clientId); toast.success(t('settings.connections.revoked')); await refresh() } catch { toast.error(t('settings.connections.revokeFailed')) }
@@ -104,7 +105,8 @@ async function doRevoke() {
           <TableCell><span class="inline-flex items-center gap-2 font-medium" :class="c.active ? 'text-st-healthy-fg' : 'text-secondary-foreground'"><span class="size-2 rounded-full" :class="c.active ? 'bg-st-healthy-bar' : 'bg-st-disabled-dot'" aria-hidden="true" /><RelativeTime :value="c.lastUsedAt" :empty="$t('settings.connections.never')" /></span></TableCell>
           <TableCell class="min-w-32 whitespace-normal">{{ c.scopes.filter(s => s.startsWith('mcp')).map(scopeLabel).join(', ') }}</TableCell>
           <TableCell><ToolModeSelect :value="c.toolMode" :account-default="settings.data.value ? mode : undefined" :name="c.name" :save="(m) => meApi.setConnectionToolMode(c.clientId, m)" />
-            <div class="mt-1 flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-muted-foreground">{{ $t('settings.connections.colUpstreams') }}:</span><span>{{ accessLabel(c) }}</span><button type="button" class="inline-flex size-9 items-center justify-center rounded-sm hover:bg-accent disabled:opacity-50" :disabled="!ups.data.value" :aria-label="$t('settings.connections.accessEdit', { name: c.name })" data-testid="edit-access" @click="access = c"><Pencil class="size-3.5" aria-hidden="true" /></button></div></TableCell>
+            <div class="mt-1 flex items-center gap-1 text-xs whitespace-nowrap"><span class="text-muted-foreground">{{ $t('settings.connections.colUpstreams') }}:</span><span>{{ accessLabel(c) }}</span><button type="button" class="inline-flex size-9 items-center justify-center rounded-sm hover:bg-accent disabled:opacity-50" :disabled="!ups.data.value" :aria-label="$t('settings.connections.accessEdit', { name: c.name })" data-testid="edit-access" @click="access = c"><Pencil class="size-3.5" aria-hidden="true" /></button></div>
+            <div v-if="c.toolKinds" class="text-xs">{{ kindsLabel(c) }}</div></TableCell>
           <TableCell class="text-right"><Button variant="destructive-outline" :aria-label="$t('settings.connections.revokeLabel', { name: c.name })" @click="revoke = c">{{ $t('settings.connections.revoke') }}</Button></TableCell>
         </TableRow>
       </TableBody>
@@ -114,5 +116,5 @@ async function doRevoke() {
     {{ $t('settings.connections.confirmBody', { name: revoke?.name }) }}
   </ConfirmDialog>
 <DeviceNameDialog :open="!!rename" :subject="rename?.name ?? ''" :initial="rename?.deviceName ?? null" :save="(n) => meApi.renameConnection(rename!.clientId, n)" @update:open="(v) => !v && (rename = null)" @saved="refresh()" />
-<UpstreamAccessDialog :open="!!access" :subject="access?.name ?? ''" :initial="access?.upstreamIds ?? null" :upstreams="ups.data.value?.items ?? []" :save="(ids) => meApi.setConnectionUpstreams(access!.clientId, ids)" @update:open="(v) => !v && (access = null)" @saved="refresh()" />
+<UpstreamAccessDialog :open="!!access" :subject="access?.name ?? ''" :initial="access?.upstreamIds ?? null" :initial-kinds="access?.toolKinds ?? null" :upstreams="ups.data.value?.items ?? []" :save="(upstreamIds, toolKinds) => meApi.setConnectionAccess(access!.clientId, { upstreamIds, toolKinds })" @update:open="(v) => !v && (access = null)" @saved="refresh()" />
 </template>

@@ -13,7 +13,7 @@ function make(pages: (cursor: string | undefined, signal: AbortSignal | undefine
   const calls = { pages: 0 }
   const entry = { client: { listTools: async (p: { cursor?: string } | undefined, o: { signal?: AbortSignal }) => { calls.pages++; return pages(p?.cursor, o.signal) } } }
   const pool = { get: async () => entry, use: async (_up: unknown, _sig: unknown, _owner: unknown, fn: (e: typeof entry) => Promise<unknown>) => fn(entry) }
-  const store = { syncTools: async (_u: string, _id: string, names: string[]) => { synced.push(names); return new Map() } }
+  const store = { syncTools: async (_u: string, _id: string, tools: Array<{ name: string }>) => { synced.push(tools.map(t => t.name)); return new Map() } }
   return { cat: new Catalog({ pool: pool as never, store: store as never, limits }), synced, calls }
 }
 

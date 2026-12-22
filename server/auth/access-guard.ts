@@ -30,6 +30,7 @@ export type OAuthAccessRow = {
   hasConsent: boolean
   hasLiveRefreshToken: boolean
   upstreamIds?: string[] | null // restriction of this connection; null/absent = all
+  toolKinds?: string[] | null // restriction to tool kinds; null/absent = all
 }
 
 export type PatAccessRow = {
@@ -107,6 +108,7 @@ export function createAccessGuard(deps: GuardDeps) {
       scopes: claims.scopes, expiresAt: claims.expiresAt, resource: deps.resource,
       // `!= null`: an empty list is a restriction to nothing, never "all".
       ...(row.upstreamIds != null ? { upstreamIds: row.upstreamIds } : {}),
+      ...(row.toolKinds != null ? { toolKinds: row.toolKinds } : {}),
     }
   }
 

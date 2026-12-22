@@ -37,7 +37,7 @@ export function validateAcceptedScopes(accepted: readonly unknown[], offered: re
 }
 
 /** The part of `ConsentInfo` that depends only on the client; the route adds the per-user settings. */
-export type ConsentClientInfo = Omit<ConsentInfo, 'suggestedDeviceName' | 'upstreams' | 'toolMode' | 'upstreamIds' | 'defaultToolMode'>
+export type ConsentClientInfo = Omit<ConsentInfo, 'suggestedDeviceName' | 'upstreams' | 'toolMode' | 'upstreamIds' | 'toolKinds' | 'defaultToolMode'>
 
 export type ConsentClientInput = {
   id: string

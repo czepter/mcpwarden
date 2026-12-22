@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { GatewayStore, SecretRow, UpstreamRow, UserLimits } from '../../server/gateway/upstream/types'
+import type { ToolKind } from '../../shared/api-types'
+import type { GatewayStore, SecretRow, ToolState, UpstreamRow, UserLimits } from '../../server/gateway/upstream/types'
 import type { RestToolRow } from '../../server/gateway/rest/adapter'
 import { DEFAULT_LIMITS } from '../../server/gateway/config'
 
@@ -7,7 +8,7 @@ import { DEFAULT_LIMITS } from '../../server/gateway/config'
 export class MemoryStore implements GatewayStore {
   upstreams: UpstreamRow[] = []
   secrets: Array<SecretRow & { userId: string }> = []
-  tools = new Map<string, Map<string, boolean>>() // `${userId}:${upstreamId}` -> name -> enabled
+  tools = new Map<string, Map<string, ToolState>>() // `${userId}:${upstreamId}` -> name -> state
   limits = new Map<string, Partial<UserLimits>>()
   restTools = new Map<string, RestToolRow[]>() // `${userId}:${upstreamId}` -> definitions
 
@@ -26,17 +27,21 @@ export class MemoryStore implements GatewayStore {
   async getLimits(userId: string): Promise<UserLimits> {
     return { maxUpstreams: 50, callsPerMin: DEFAULT_LIMITS.callsPerMin, maxConnections: 20, stdioAllowed: false, stdioMaxProcs: 5, stdioIdleMin: 10, ...this.limits.get(userId) }
   }
-  async syncTools(userId: string, upstreamId: string, names: string[]) {
+  async syncTools(userId: string, upstreamId: string, tools: Array<{ name: string, kind: ToolKind }>) {
     const k = `${userId}:${upstreamId}`
-    const m = this.tools.get(k) ?? new Map<string, boolean>()
-    for (const n of names) if (!m.has(n)) m.set(n, true)
+    const m = this.tools.get(k) ?? new Map<string, ToolState>()
+    for (const t of tools) m.set(t.name, { enabled: m.get(t.name)?.enabled ?? true, kind: t.kind })
     this.tools.set(k, m)
     return new Map(m)
   }
   async listRestTools(userId: string, upstreamId: string) { return this.restTools.get(`${userId}:${upstreamId}`) ?? [] }
   async toolFlags(userId: string, upstreamId: string) { return new Map(this.tools.get(`${userId}:${upstreamId}`) ?? []) }
-  async toolCounts(userId: string) {
-    return new Map([...this.tools].filter(([k, m]) => k.startsWith(`${userId}:`) && m.size).map(([k, m]) => [k.slice(userId.length + 1), [...m.values()].filter(Boolean).length]))
+  async toolCounts(userId: string, kinds?: readonly string[]) {
+    return new Map([...this.tools].filter(([k, m]) => k.startsWith(`${userId}:`) && m.size)
+      .map(([k, m]) => [k.slice(userId.length + 1), [...m.values()].filter(s => s.enabled && (!kinds || kinds.includes(s.kind ?? 'unknown'))).length]))
   }
-  setToolEnabled(userId: string, upstreamId: string, name: string, enabled: boolean) { this.tools.get(`${userId}:${upstreamId}`)!.set(name, enabled) }
+  setToolEnabled(userId: string, upstreamId: string, name: string, enabled: boolean) {
+    const m = this.tools.get(`${userId}:${upstreamId}`)!
+    m.set(name, { kind: m.get(name)?.kind ?? null, enabled })
+  }
 }

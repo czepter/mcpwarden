@@ -5,10 +5,13 @@ import { toast } from 'vue-sonner'
 import { Checkbox } from '~/components/ui/checkbox'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table'
 import { formatMs, formatPercent } from '~/lib/format'
-import { toolKind } from '~/lib/labels'
+import { kindLabel } from '~/lib/labels'
+import { classifyToolKind } from '#shared/tool-kind'
 
+// The stored kind is what restrictions are checked against; the annotations only cover responses without it.
+const kindOf = (t: UpstreamToolItem) => t.kind ?? classifyToolKind(t.annotations)
 // Colour of the kind chip (text label always present): reading green, writing amber, deleting red.
-const kindTone = (a?: { readOnlyHint?: boolean, destructiveHint?: boolean }) => (a?.destructiveHint ? 'bg-err-bg text-err-fg' : a?.readOnlyHint ? 'bg-ok-bg text-ok-fg' : a?.readOnlyHint === false ? 'bg-warn-bg text-warn-fg' : 'bg-muted text-secondary-foreground')
+const TONE = { delete: 'bg-err-bg text-err-fg', read: 'bg-ok-bg text-ok-fg', write: 'bg-warn-bg text-warn-fg', unknown: 'bg-muted text-secondary-foreground' } as const
 
 const { t: tr } = useI18n()
 // Optimistic switch with rollback on error; descriptions are untrusted and text only (truncated).
@@ -34,7 +37,7 @@ const trim = (s: string | null) => ((s ?? '').length > 160 ? `${(s ?? '').slice(
       <TableRow v-for="t in tools" :key="t.name" :class="t.gone && 'opacity-60'">
         <TableCell><code class="text-xs">{{ t.name }}</code><span v-if="t.gone" class="ml-2 text-xs text-muted-foreground">{{ $t('upstreams.tools.gone') }}</span></TableCell>
         <TableCell class="max-w-md whitespace-normal text-[13px] text-secondary-foreground">{{ trim(t.description) }}</TableCell>
-        <TableCell><span class="inline-block rounded-sm px-2 py-0.5 text-xs font-medium" :class="kindTone(t.annotations)">{{ toolKind(t.annotations) }}</span></TableCell>
+        <TableCell><span class="inline-block rounded-sm px-2 py-0.5 text-xs font-medium" :class="TONE[kindOf(t)]">{{ kindLabel(kindOf(t)) }}</span></TableCell>
         <template v-if="stats">
           <TableCell class="tnum" :class="(stats[t.name]?.errorRate ?? 0) >= 0.2 ? 'font-medium text-err-fg' : (stats[t.name]?.errorRate ?? 0) >= 0.05 ? 'font-medium text-warn-fg' : ''">{{ stats[t.name] ? formatPercent(stats[t.name]!.errorRate) : '–' }}</TableCell>
           <TableCell class="tnum text-secondary-foreground">{{ stats[t.name] ? formatMs(stats[t.name]!.p95Ms) : '–' }}</TableCell>

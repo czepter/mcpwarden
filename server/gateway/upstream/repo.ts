@@ -2,6 +2,7 @@
  * All DB access of the gateway functions. Every user-related function takes `userId` as its first parameter and
  * filters on it; there is no access by ID alone (foreign records are "not found").
  */
+import { toToolKind } from '#shared/tool-kind'
 import { createHash, randomBytes } from 'node:crypto'
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, max, notInArray, or, sql } from 'drizzle-orm'
 import type { Db } from '../../db'
@@ -10,7 +11,7 @@ import { ACTIVE_WINDOW_MS, DEFAULT_LIMITS, INVITE_TTL_DAYS, ROLLUP_BUCKETS_MS, S
 import type { Timeouts } from '../config'
 import type { CallStatRow } from '../stats/buffer'
 import { querySlowUpstreams, queryAdminStats, queryHealthHistory, queryStats, queryUpstreamOverview, queryUpstreamStats, type StatsQuery } from '../stats/query'
-import type { RestTool, StatsWindow, ToolMode } from '#shared/api-types'
+import type { RestTool, StatsWindow, ToolKind, ToolMode, UpstreamToolNames } from '#shared/api-types'
 import type { StatusSnapshot } from './status'
 import type { GatewayStore, SecretRow, UpstreamRow, UserLimits } from './types'
 import { auditMeta, type AuditEntry } from '../../utils/audit'
@@ -136,11 +137,12 @@ export class GatewayRepo implements GatewayStore {
     await this.db.delete(userInvite).where(eq(userInvite.createdBy, userId)) // invitations carry third-party addresses
     await this.db.delete(user).where(eq(user.id, userId))
   }
-  async syncTools(userId: string, upstreamId: string, names: string[]) {
+  async syncTools(userId: string, upstreamId: string, tools: Array<{ name: string, kind: ToolKind }>) {
     const now = new Date()
-    if (names.length) {
-      await this.db.insert(upstreamTool).values(names.map(name => ({ upstreamId, name, userId, lastSeenAt: now })))
-        .onConflictDoUpdate({ target: [upstreamTool.upstreamId, upstreamTool.name], set: { lastSeenAt: now, gone: false } })
+    const names = tools.map(t => t.name)
+    if (tools.length) {
+      await this.db.insert(upstreamTool).values(tools.map(({ name, kind }) => ({ upstreamId, name, kind, userId, lastSeenAt: now })))
+        .onConflictDoUpdate({ target: [upstreamTool.upstreamId, upstreamTool.name], set: { lastSeenAt: now, gone: false, kind: sql`excluded.kind` } })
     }
     const own = and(eq(upstreamTool.userId, userId), eq(upstreamTool.upstreamId, upstreamId))
     await this.db.update(upstreamTool).set({ gone: true }).where(names.length ? and(own, notInArray(upstreamTool.name, names)) : own)
@@ -154,17 +156,27 @@ export class GatewayRepo implements GatewayStore {
     return this.toolFlags(userId, upstreamId)
   }
   async toolFlags(userId: string, upstreamId: string) {
-    const rows = await this.db.select({ name: upstreamTool.name, enabled: upstreamTool.enabled }).from(upstreamTool)
+    const rows = await this.db.select({ name: upstreamTool.name, enabled: upstreamTool.enabled, kind: upstreamTool.kind }).from(upstreamTool)
       .where(and(eq(upstreamTool.userId, userId), eq(upstreamTool.upstreamId, upstreamId), eq(upstreamTool.gone, false)))
-    return new Map(rows.map(r => [r.name, r.enabled]))
+    return new Map(rows.map(r => [r.name, { enabled: r.enabled, kind: r.kind === null ? null : toToolKind(r.kind) }]))
   }
 
-  async toolCounts(userId: string) {
-    const rows = await this.db.select({ upstreamId: upstreamTool.upstreamId, enabled: upstreamTool.enabled }).from(upstreamTool)
+  async toolCounts(userId: string, kinds?: readonly string[]) {
+    const rows = await this.db.select({ upstreamId: upstreamTool.upstreamId, enabled: upstreamTool.enabled, kind: upstreamTool.kind }).from(upstreamTool)
       .where(and(eq(upstreamTool.userId, userId), eq(upstreamTool.gone, false)))
     const out = new Map<string, number>()
-    for (const r of rows) out.set(r.upstreamId, (out.get(r.upstreamId) ?? 0) + (r.enabled ? 1 : 0))
+    for (const r of rows) out.set(r.upstreamId, (out.get(r.upstreamId) ?? 0) + (r.enabled && (!kinds || kinds.includes(toToolKind(r.kind))) ? 1 : 0))
     return out
+  }
+
+  /** Names and kinds of the enabled, present tools per upstream of the user, in one query (upstream picker). */
+  async toolNames(userId: string): Promise<UpstreamToolNames['items']> {
+    const rows = await this.db.select({ upstreamId: upstreamTool.upstreamId, name: upstreamTool.name, kind: upstreamTool.kind }).from(upstreamTool)
+      .where(and(eq(upstreamTool.userId, userId), eq(upstreamTool.enabled, true), eq(upstreamTool.gone, false)))
+      .orderBy(asc(upstreamTool.upstreamId), asc(upstreamTool.name))
+    const out = new Map<string, UpstreamToolNames['items'][number]['tools']>()
+    for (const r of rows) out.set(r.upstreamId, [...(out.get(r.upstreamId) ?? []), { name: r.name, kind: toToolKind(r.kind) }])
+    return [...out].map(([upstreamId, tools]) => ({ upstreamId, tools }))
   }
 
   // --- REST tools ---

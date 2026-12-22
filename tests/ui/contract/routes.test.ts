@@ -37,6 +37,7 @@ describe('all GET routes: strict contract schemas', () => {
     ['stdio draft', '/api/upstreams/up_1/draft', 'draft'],
     ['Tokens', '/api/me/pats', 'pats'],
     ['Connections', '/api/me/connections', 'connections'],
+    ['Tool names', '/api/me/tool-names', 'toolNames'],
     ['Users', '/api/admin/users', 'users'],
     ['Invitations', '/api/admin/invites', 'invites'],
     ['Invitation valid', '/api/invites/valid-token', 'inviteCheck'],

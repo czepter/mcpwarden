@@ -1,3 +1,4 @@
+import type { ToolKind } from '#shared/api-types'
 import type { Timeouts } from '../config'
 import type { HealthStatus, SetupState } from './status'
 
@@ -37,6 +38,9 @@ export type UserLimits = {
   stdioIdleMin: number
 }
 
+/** `kind` null: not stored yet (rows from before kinds were recorded), counts as `unknown`. */
+export type ToolState = { enabled: boolean, kind: ToolKind | null }
+
 /** Persistence as an interface; the Drizzle implementation hangs off `getDb()` from 0a. All functions take `userId` first. */
 export interface GatewayStore {
   listEnabledUpstreams(userId: string): Promise<UpstreamRow[]>
@@ -44,11 +48,11 @@ export interface GatewayStore {
   getUpstream(userId: string, id: string): Promise<UpstreamRow | null>
   getSecrets(userId: string, upstreamId: string): Promise<SecretRow[]>
   getLimits(userId: string): Promise<UserLimits>
-  /** Upsert of the tools seen (`first_seen_at`, `last_seen_at`, `gone`), returns `enabled` per name. */
-  syncTools(userId: string, upstreamId: string, names: string[]): Promise<Map<string, boolean>>
-  toolFlags(userId: string, upstreamId: string): Promise<Map<string, boolean>>
-  /** Enabled tools per upstream of the user, in one query; no entry for an upstream whose tools were never listed. */
-  toolCounts(userId: string): Promise<Map<string, number>>
+  /** Upsert of the tools seen (`first_seen_at`, `last_seen_at`, `gone`, `kind`), returns the state per name. */
+  syncTools(userId: string, upstreamId: string, tools: Array<{ name: string, kind: ToolKind }>): Promise<Map<string, ToolState>>
+  toolFlags(userId: string, upstreamId: string): Promise<Map<string, ToolState>>
+  /** Enabled tools per upstream of the user (of the given kinds only), in one query; no entry for an upstream whose tools were never listed. */
+  toolCounts(userId: string, kinds?: readonly string[]): Promise<Map<string, number>>
   /** REST upstreams: the tool definitions (only the active ones are exposed). Optional for stores without REST support. */
   listRestTools?(userId: string, upstreamId: string): Promise<import('../rest/adapter').RestToolRow[]>
 }

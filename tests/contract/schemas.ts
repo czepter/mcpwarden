@@ -6,7 +6,7 @@ import { z } from 'zod'
 import type {
   AdminStats, HealthHistory, StatsSummary, UpstreamStats,
   AdminSettingsResult, AdminUserList, AllowlistList, AuditList, AuthSession, Capabilities, ConnectionList, ConsentInfo, Dashboard, DcrPolicy,
-  InviteCreated, InviteInfo, InviteList, MeSettings, OAuthClientAdminList, PatCreated, PatList, PublicConfig, RestToolList, UpstreamDetail, UpstreamList, UpstreamTestResult, UpstreamToolList,
+  InviteCreated, InviteInfo, InviteList, MeSettings, OAuthClientAdminList, PatCreated, PatList, PublicConfig, RestToolList, UpstreamDetail, UpstreamList, UpstreamTestResult, UpstreamToolList, UpstreamToolNames,
 } from '#shared/api-types'
 
 const { string: str, number: num, boolean: bool } = z
@@ -40,7 +40,7 @@ export const schemas = {
   }) satisfies z.ZodType<UpstreamDetail>,
   restToolList: z.strictObject({ items: z.array(restTool) }) satisfies z.ZodType<RestToolList>,
   tools: z.strictObject({
-    items: z.array(z.strictObject({ name: str(), title: nstr, description: nstr, enabled: bool(), gone: bool(), firstSeenAt: str(), lastSeenAt: str(), annotations: annotations.optional() })),
+    items: z.array(z.strictObject({ name: str(), title: nstr, description: nstr, enabled: bool(), gone: bool(), firstSeenAt: str(), lastSeenAt: str(), annotations: annotations.optional(), kind: z.enum(['read', 'write', 'delete', 'unknown']).optional() })),
     fetchedAt: nstr, stale: bool(),
   }) satisfies z.ZodType<UpstreamToolList>,
   testResult: z.union([
@@ -53,7 +53,8 @@ export const schemas = {
   ]) satisfies z.ZodType<UpstreamTestResult>,
   pats: z.strictObject({ items: z.array(z.strictObject(patSummary)), limit: z.strictObject({ max: num(), active: num() }) }) satisfies z.ZodType<PatList>,
   patCreated: z.strictObject({ ...patSummary, token: str() }) satisfies z.ZodType<PatCreated>,
-  connections: z.strictObject({ items: z.array(z.strictObject({ clientId: str(), name: str(), deviceName: nstr.optional(), scopes: z.array(str()), redirectHost: str(), allowlisted: bool(), grantedAt: str(), lastUsedAt: nstr, active: bool(), toolMode: z.enum(['direct', 'meta']).nullable(), upstreamIds: z.array(str()).nullable() })) }) satisfies z.ZodType<ConnectionList>,
+  toolNames: z.strictObject({ items: z.array(z.strictObject({ upstreamId: str(), tools: z.array(z.strictObject({ name: str(), kind: z.enum(['read', 'write', 'delete', 'unknown']) })) })) }) satisfies z.ZodType<UpstreamToolNames>,
+  connections: z.strictObject({ items: z.array(z.strictObject({ clientId: str(), name: str(), deviceName: nstr.optional(), scopes: z.array(str()), redirectHost: str(), allowlisted: bool(), grantedAt: str(), lastUsedAt: nstr, active: bool(), toolMode: z.enum(['direct', 'meta']).nullable(), upstreamIds: z.array(str()).nullable(), toolKinds: z.array(z.enum(['read', 'write', 'delete', 'unknown'])).nullable() })) }) satisfies z.ZodType<ConnectionList>,
   capabilities: z.strictObject({
     mcpUrl: str(), role: z.enum(['admin', 'user']),
     stdio: z.strictObject({ allowed: bool(), reason: z.enum(['instance_disabled', 'not_granted', 'no_capabilities', 'supervisor_unreachable', 'image_slim']).optional() }),
@@ -86,7 +87,7 @@ export const schemas = {
   consent: z.strictObject({
     client: z.strictObject({ id: str(), name: str(), redirects: z.array(z.strictObject({ uri: str(), host: str(), kind: z.enum(['web', 'loopback', 'app']), loopback: bool() })), allowlisted: bool(), registeredAt: str(), viaDcr: bool() }),
     scopes: z.array(z.strictObject({ name: str(), required: bool() })), resource: str(), loopback: bool(), suggestedDeviceName: nstr.optional(),
-    upstreams: z.array(z.strictObject({ id: str(), name: str(), slug: str(), enabled: bool() })), toolMode: z.enum(['direct', 'meta']).nullable(), upstreamIds: z.array(str()).nullable(), defaultToolMode: z.enum(['direct', 'meta']),
+    upstreams: z.array(z.strictObject({ id: str(), name: str(), slug: str(), enabled: bool() })), toolMode: z.enum(['direct', 'meta']).nullable(), upstreamIds: z.array(str()).nullable(), toolKinds: z.array(z.enum(['read', 'write', 'delete', 'unknown'])).nullable(), defaultToolMode: z.enum(['direct', 'meta']),
   }) satisfies z.ZodType<ConsentInfo>,
   dashboard: z.strictObject({
     clients: z.array(z.strictObject({ kind: z.enum(['oauth', 'pat']), id: str(), name: str(), deviceName: nstr.optional(), allowlisted: z.boolean().nullable(), active: bool(), lastActiveAt: nstr, callsPerMin: num(), contextTokensEstimate: num().nullable(), toolMode: z.enum(['direct', 'meta']).optional() })),

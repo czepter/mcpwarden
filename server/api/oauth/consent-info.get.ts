@@ -44,7 +44,7 @@ export default defineEventHandler(async (event): Promise<ConsentInfo> => {
     baseUrl: cfg.baseUrl,
   })
   const repo = new GatewayRepo(db)
-  const [upstreams, modes, defaultToolMode, upstreamIds] = await Promise.all([
+  const [upstreams, modes, defaultToolMode, access] = await Promise.all([
     // Disabled upstreams are included (flagged): a selection made now also covers them once they are enabled again.
     db.select({ id: upstream.id, name: upstream.name, slug: upstream.slug, enabled: upstream.enabled }).from(upstream).where(eq(upstream.userId, user.id)),
     repo.listClientToolModes(user.id),
@@ -54,6 +54,6 @@ export default defineEventHandler(async (event): Promise<ConsentInfo> => {
   return {
     ...info, suggestedDeviceName: guessDeviceName(getRequestHeader(event, 'user-agent')),
     upstreams: upstreams.sort((a, b) => a.name.localeCompare(b.name)),
-    toolMode: modes.get(clientKey('oauth', clientId)) ?? null, upstreamIds, defaultToolMode,
+    toolMode: modes.get(clientKey('oauth', clientId)) ?? null, ...access, defaultToolMode,
   } satisfies ConsentInfo
 })

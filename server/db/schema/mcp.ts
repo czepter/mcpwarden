@@ -2,7 +2,8 @@
  * Own tables of phase 0b (migration 0002). No table prefixes, text IDs for user.id.
  * Foreign keys to `user` (0a) and `oauth_client` (migration 0001).
  */
-import { boolean, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { boolean, check, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { oauthClient, user } from './auth'
 
 /** The project's only settings table (phase 1 uses it too). Key `oauth.dcr_mode`. */
@@ -44,13 +45,17 @@ export const oauthConnectionDevice = pgTable('oauth_connection_device', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [primaryKey({ columns: [t.userId, t.clientId] })])
 
-/** Upstream restriction of an OAuth connection (user + client). No row = all upstreams, including future ones; a row = exactly these IDs (empty = none). */
+/** Restriction of an OAuth connection (user + client). No row or a null column = all; a list = exactly these (empty = none). */
 export const oauthConnectionAccess = pgTable('oauth_connection_access', {
   userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
   clientId: text('client_id').notNull().references(() => oauthClient.clientId, { onDelete: 'cascade' }),
-  upstreamIds: uuid('upstream_ids').array().notNull(),
+  upstreamIds: uuid('upstream_ids').array(),
+  toolKinds: text('tool_kinds').array(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-}, t => [primaryKey({ columns: [t.userId, t.clientId] })])
+}, t => [
+  primaryKey({ columns: [t.userId, t.clientId] }),
+  check('oauth_connection_access_tool_kinds_check', sql`${t.toolKinds} <@ ARRAY['read', 'write', 'delete', 'unknown']::text[]`),
+])
 
 export const personalAccessToken = pgTable('personal_access_token', {
   id: uuid('id').primaryKey().defaultRandom(),

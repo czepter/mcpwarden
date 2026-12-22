@@ -1,6 +1,6 @@
 import type { ConsentDeviceInput, ConsentInfo } from '#shared/api-types'
 import { getState, save, scenario } from '../state'
-import { body, err, json, noContent, route } from '../util'
+import { body, err, json, noContent, route, validKinds } from '../util'
 import { huge } from './upstreams'
 
 const ownUpstreams = () => (scenario() === 'empty' ? [] : scenario() === 'huge' ? huge() : getState().upstreams)
@@ -25,6 +25,7 @@ export const oauthHandlers = [
       upstreams: ownUpstreams().map(u => ({ id: u.id, name: u.name, slug: u.slug, enabled: u.enabled })).sort((a, b) => a.name.localeCompare(b.name)),
       toolMode: getState().connections.find(c => c.clientId === id)?.toolMode ?? null,
       upstreamIds: getState().connections.find(c => c.clientId === id)?.upstreamIds ?? null,
+      toolKinds: getState().connections.find(c => c.clientId === id)?.toolKinds ?? null,
       defaultToolMode: getState().toolMode ?? 'direct',
     }
     return json(info)
@@ -46,8 +47,10 @@ export const oauthHandlers = [
     if (id === 'agent-savefail') return err(500, 'internal', 'Interner Fehler im Mock.')
     const ids = b.upstreamIds
     if (ids && (!ids.length || ids.some(i => !ownUpstreams().some(u => u.id === i)))) return err(400, 'invalid_upstreams', 'Unbekannter Upstream.', 'upstreamIds')
+    if (b.toolKinds !== undefined && !validKinds(b.toolKinds)) return err(422, 'validation', 'Unbekannte Aktion.', 'toolKinds')
     const c = getState().connections.find(x => x.clientId === id)
     if (c) {
+      if (b.toolKinds !== undefined) c.toolKinds = b.toolKinds
       if (b.toolMode !== undefined) c.toolMode = b.toolMode
       if (ids !== undefined) c.upstreamIds = ids
       save()

@@ -1,6 +1,15 @@
 {
   "common": {
     "save": "Speichern",
+    "toolKinds": {
+      "legend": "Erlaubte Aktionen",
+      "read": "Lesen",
+      "write": "Schreiben",
+      "delete": "Löschen",
+      "unknown": "Ohne Angabe",
+      "hint": "Die Art nennt der Upstream selbst, sie ist nicht geprüft. Tools ohne Angabe stehen unter „Ohne Angabe“.",
+      "pick": "Wähle mindestens eine Aktion."
+    },
     "upstreamPicker": {
       "legend": "Upstreams",
       "all": "Alle Upstreams",
@@ -10,7 +19,12 @@
       "count": "{n} von {total} ausgewählt",
       "none": "Noch keine Upstreams.",
       "pick": "Wähle mindestens einen Upstream.",
-      "disabled": "deaktiviert"
+      "disabled": "deaktiviert",
+      "search": "Upstreams und Tools durchsuchen",
+      "selectMatches": "Treffer auswählen",
+      "deselectMatches": "Treffer abwählen",
+      "noMatches": "Keine Treffer.",
+      "moreTools": "+{n} weitere"
     },
     "language": "Sprache",
     "confirm": "Bestätigen",

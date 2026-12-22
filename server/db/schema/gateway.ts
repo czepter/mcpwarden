@@ -92,6 +92,8 @@ export const upstreamTool = pgTable('upstream_tool', {
   firstSeenAt: timestamp('first_seen_at', { withTimezone: true }).notNull().defaultNow(),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
   gone: boolean('gone').notNull().default(false),
+  /** Kind by the annotations of the last catalog sync; null (never synced) counts as `unknown`. */
+  kind: text('kind'),
 }, t => [
   primaryKey({ columns: [t.upstreamId, t.name] }),
   foreignKey({ name: 'upstream_tool_user_upstream_fk', columns: [t.userId, t.upstreamId], foreignColumns: [upstream.userId, upstream.id] }).onDelete('cascade'),

@@ -1,5 +1,7 @@
-/** Upstream restriction of OAuth connections and the ownership check shared with PAT creation. */
-import { and, eq, inArray } from 'drizzle-orm'
+/** Upstream and tool-kind restriction of OAuth connections and the ownership check shared with PAT creation. */
+import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { TOOL_KINDS, type ToolKind } from '#shared/api-types'
+import { toToolKind } from '#shared/tool-kind'
 import type { Db } from '../db'
 import { upstream } from '../db/schema/gateway'
 import { oauthConnectionAccess } from '../db/schema/mcp'
@@ -18,18 +20,36 @@ export async function readOwnUpstreamIds(db: Db, userId: string, v: unknown): Pr
   return ups.ids
 }
 
-/** Upsert the restriction or (ids = null) remove it, which opens the connection to all upstreams. */
-export async function setConnectionAccess(db: Db, userId: string, clientId: string, ids: string[] | null): Promise<void> {
-  if (ids === null) {
-    await db.delete(oauthConnectionAccess).where(and(eq(oauthConnectionAccess.userId, userId), eq(oauthConnectionAccess.clientId, clientId)))
-    return
+/** `toolKinds` of a request body: `null` = all, otherwise a non-empty list of known kinds. Anything else is a 422. */
+export function readToolKinds(v: unknown): ToolKind[] | null {
+  if (v === null) return null
+  if (!Array.isArray(v) || !v.length || v.some(k => !TOOL_KINDS.includes(k as ToolKind))) throw apiError(422, 'validation', `toolKinds must be null or a non-empty list of ${TOOL_KINDS.join(', ')}`, 'toolKinds')
+  return TOOL_KINDS.filter(k => v.includes(k))
+}
+
+const rowOf = (userId: string, clientId: string) => and(eq(oauthConnectionAccess.userId, userId), eq(oauthConnectionAccess.clientId, clientId))
+
+/**
+ * Writes only the dimensions given (absent = untouched, null = all) and drops the row once nothing is restricted.
+ * Call inside a transaction.
+ */
+export async function setConnectionAccess(db: Db, userId: string, clientId: string, change: { upstreamIds?: string[] | null, toolKinds?: ToolKind[] | null }): Promise<void> {
+  const set = {
+    ...(change.upstreamIds !== undefined ? { upstreamIds: change.upstreamIds } : {}),
+    ...(change.toolKinds !== undefined ? { toolKinds: change.toolKinds } : {}),
   }
-  await db.insert(oauthConnectionAccess).values({ userId, clientId, upstreamIds: ids, updatedAt: new Date() })
-    .onConflictDoUpdate({ target: [oauthConnectionAccess.userId, oauthConnectionAccess.clientId], set: { upstreamIds: ids, updatedAt: new Date() } })
+  if (!Object.keys(set).length) return
+  await db.insert(oauthConnectionAccess).values({ userId, clientId, ...set, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: [oauthConnectionAccess.userId, oauthConnectionAccess.clientId], set: { ...set, updatedAt: new Date() } })
+  await db.delete(oauthConnectionAccess).where(and(rowOf(userId, clientId), isNull(oauthConnectionAccess.upstreamIds), isNull(oauthConnectionAccess.toolKinds)))
+}
+
+export async function clearConnectionAccess(db: Db, userId: string, clientId: string): Promise<void> {
+  await db.delete(oauthConnectionAccess).where(rowOf(userId, clientId))
 }
 
 /** `null` = not restricted. */
-export async function getConnectionAccess(db: Db, userId: string, clientId: string): Promise<string[] | null> {
-  const [r] = await db.select({ ids: oauthConnectionAccess.upstreamIds }).from(oauthConnectionAccess).where(and(eq(oauthConnectionAccess.userId, userId), eq(oauthConnectionAccess.clientId, clientId)))
-  return r?.ids ?? null
+export async function getConnectionAccess(db: Db, userId: string, clientId: string): Promise<{ upstreamIds: string[] | null, toolKinds: ToolKind[] | null }> {
+  const [r] = await db.select().from(oauthConnectionAccess).where(rowOf(userId, clientId))
+  return { upstreamIds: r?.upstreamIds ?? null, toolKinds: r?.toolKinds ? r.toolKinds.map(toToolKind) : null }
 }

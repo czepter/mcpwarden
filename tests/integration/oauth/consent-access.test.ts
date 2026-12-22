@@ -1,7 +1,7 @@
 // Tool mode and upstream restriction of OAuth connections: consent route, effect on /mcp (direct and meta mode), PATCH and cleanup.
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { ConnectionList, ConsentInfo } from '#shared/api-types'
+import type { ConnectionList, ConsentInfo, UpstreamToolList, UpstreamToolNames } from '#shared/api-types'
 import { startFakeHttp, type FakeHttp } from '../../fixtures/fake-upstream/http'
 import { authorizeAndConsent, authorizeUrl, exchangeCode, getRaw, pkce, registerClient } from '../../helpers/oauth-client'
 import { api, createInstance, createUser, signUpFirstAdmin, startServer, type ApiClient, type TestInstance, type TestServer } from '../harness'
@@ -165,5 +165,82 @@ describe('restriction of an OAuth connection', () => {
     const later = await addUpstream(admin, 'later')
     expect(slugsIn(await names(token))).toEqual([])
     expect((await admin.request(`/api/upstreams/${later}`, { method: 'DELETE' })).status).toBeLessThan(300)
+  })
+})
+
+describe('tool-kind restriction of an OAuth connection', () => {
+  let slugOne: string
+  beforeAll(async () => {
+    fake.state.extraTools = [{ name: 'flip', annotations: { readOnlyHint: true } }, { name: 'wipe', annotations: { destructiveHint: true } }]
+    slugOne = 'kinds'
+    const id = await addUpstream(admin, slugOne)
+    expect((await admin.request(`/api/upstreams/${id}/test`, { method: 'POST', body: {} })).status).toBe(200)
+  })
+  const own = (list: string[]) => list.filter(n => n.startsWith('kinds__')).sort()
+  const upstreamIdOf = async () => ((await admin.request('/api/upstreams')).json as { items: Array<{ id: string, slug: string }> }).items.find(u => u.slug === slugOne)!.id
+
+  it('rejects invalid values with 422 and saves nothing', async () => {
+    const clientId = await newClient()
+    const q = await consentQuery(clientId, pkce().challenge)
+    for (const toolKinds of [[], ['admin'], 'read', [1]]) {
+      const r = await store({ oauth_query: q, upstreamIds: [one], toolKinds })
+      expect(r.status, JSON.stringify(toolKinds)).toBe(422)
+      expect(r.json.data).toMatchObject({ code: 'validation', field: 'toolKinds' })
+    }
+    expect(await info(q)).toMatchObject({ toolKinds: null, upstreamIds: null })
+  })
+
+  it('is enforced on /mcp in direct and meta mode, keeps the other dimension and is removed on revoke', async () => {
+    const id = await upstreamIdOf()
+    const clientId = await newClient()
+    const token = await connect(clientId, { toolKinds: ['read'], upstreamIds: [id] })
+    expect(own(await names(token))).toEqual(['kinds__echo', 'kinds__flip'])
+    expect(await call(token, 'kinds__echo')).toBe('ok')
+    expect(await call(token, 'kinds__wipe', {})).toBe('error')
+    expect(await call(token, 'kinds__add', { a: 1, b: 2 })).toBe('error')
+    expect(fake.state.calls.wipe ?? 0).toBe(0)
+    expect(await connection(clientId)).toMatchObject({ toolKinds: ['read'], upstreamIds: [id] })
+
+    const listed = (await admin.request(`/api/upstreams/${id}/tools`)).json as UpstreamToolList
+    expect(Object.fromEntries(listed.items.map(t => [t.name, t.kind]))).toMatchObject({ echo: 'read', wipe: 'delete', add: 'unknown' })
+    const named = (await admin.request('/api/me/tool-names')).json as UpstreamToolNames
+    expect(named.items.find(i => i.upstreamId === id)!.tools).toContainEqual({ name: 'wipe', kind: 'delete' })
+
+    expect((await patch(clientId, { toolMode: 'meta' })).status).toBe(204)
+    expect(await call(token, 'describe_tool', { name: 'kinds__wipe' })).toBe('error')
+    expect(await call(token, 'describe_tool', { name: 'kinds__echo' })).toBe('ok')
+    expect(await call(token, 'invoke_tool', { name: 'kinds__wipe', arguments: {} })).toBe('error')
+    expect(await call(token, 'invoke_tool', { name: 'kinds__echo', arguments: { text: 'x' } })).toBe('ok')
+    const found = await mcp(token, c => c.callTool({ name: 'find_tools', arguments: { query: 'wipe flip', connection: slugOne } }))
+    expect((found.structuredContent as { candidates: Array<{ name: string }> }).candidates.map(c => c.name)).toEqual(['kinds__flip'])
+    const conns = await mcp(token, c => c.callTool({ name: 'list_connections', arguments: {} }))
+    expect((conns.structuredContent as { connections: Array<{ slug: string, tools: number }> }).connections).toEqual([expect.objectContaining({ slug: slugOne, tools: 2 })])
+    expect(fake.state.calls.wipe ?? 0).toBe(0)
+    expect((await patch(clientId, { toolMode: null })).status).toBe(204)
+
+    // one dimension never resets the other
+    expect((await patch(clientId, { upstreamIds: null })).status).toBe(204)
+    expect(await connection(clientId)).toMatchObject({ toolKinds: ['read'], upstreamIds: null })
+    expect((await patch(clientId, { upstreamIds: [id] })).status).toBe(204)
+    expect((await patch(clientId, { toolKinds: null })).status).toBe(204)
+    expect(await connection(clientId)).toMatchObject({ toolKinds: null, upstreamIds: [id] })
+    expect(own(await names(token))).toContain('kinds__wipe')
+    expect((await patch(clientId, { toolKinds: ['delete', 'read'] })).status).toBe(204)
+    expect((await patch(clientId, { toolKinds: ['admin'] })).status).toBe(422)
+    expect((await connection(clientId))!.toolKinds).toEqual(['read', 'delete'])
+
+    // a kind that changes from read to delete is refused after the next sync
+    expect((await patch(clientId, { toolKinds: ['read'] })).status).toBe(204)
+    expect(await call(token, 'kinds__flip', {})).toBe('ok')
+    fake.state.extraTools[0]!.annotations = { destructiveHint: true }
+    expect((await admin.request(`/api/upstreams/${id}/test`, { method: 'POST', body: {} })).status).toBe(200)
+    const before = fake.state.calls.flip
+    expect(await call(token, 'kinds__flip', {})).toBe('error')
+    expect(fake.state.calls.flip).toBe(before)
+
+    expect((await admin.request(`/api/me/connections/${clientId}`, { method: 'DELETE' })).status).toBe(204)
+    const again = await authorizeAndConsent(admin, srv.url, { clientId, challenge: pkce().challenge, resource: `${srv.url}/mcp` })
+    expect(again.step).toBe('done')
+    expect(await connection(clientId)).toMatchObject({ toolKinds: null, upstreamIds: null })
   })
 })

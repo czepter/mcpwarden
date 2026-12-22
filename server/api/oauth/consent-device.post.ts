@@ -2,7 +2,7 @@ import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
 import { eq } from 'drizzle-orm'
 import type { ConsentDeviceInput } from '#shared/api-types'
 import { clientKey } from '../../auth/auth-context'
-import { readOwnUpstreamIds, setConnectionAccess } from '../../auth/connection-access'
+import { readOwnUpstreamIds, readToolKinds, setConnectionAccess } from '../../auth/connection-access'
 import { sanitizeDeviceName, setConnectionDevice } from '../../auth/device-name'
 import { readToolMode } from '../../auth/tool-mode'
 import { getDb } from '../../db'
@@ -13,7 +13,7 @@ import { apiError, noContent, noStore, readObject } from '../../utils/api'
 import { getConfig } from '../../utils/config'
 import { requireUser } from '../../utils/session'
 
-// The consent page stores the user's choices for the connection (device label, tool mode, upstream restriction) just before it accepts.
+// The consent page stores the user's choices for the connection (device label, tool mode, restrictions) just before it accepts.
 // The client comes from the signed consent query (same verification as consent-info), never from the body; the rows belong to the session user.
 export default defineEventHandler(async (event) => {
   const { user } = await requireUser(event)
@@ -29,13 +29,14 @@ export default defineEventHandler(async (event) => {
   const [client] = await db.select({ id: oauthClient.clientId }).from(oauthClient).where(eq(oauthClient.clientId, clientId))
   if (!client) throw apiError(404, 'client_not_found', 'client not found')
   const upstreamIds = body.upstreamIds === undefined ? undefined : await readOwnUpstreamIds(db, user.id, body.upstreamIds)
-  const accessSent = toolMode !== undefined || upstreamIds !== undefined
+  const toolKinds = body.toolKinds === undefined ? undefined : readToolKinds(body.toolKinds)
+  const accessSent = toolMode !== undefined || upstreamIds !== undefined || toolKinds !== undefined
   // All or nothing: the page only grants access after a success, so no half-saved settings.
   await db.transaction(async (tx) => {
     // A body without the access settings keeps the old contract: the label is set or cleared.
     if (body.deviceName !== undefined || !accessSent) await setConnectionDevice(tx, user.id, clientId, name)
     if (toolMode !== undefined) await new GatewayRepo(tx).setClientToolMode(user.id, clientKey('oauth', clientId), toolMode)
-    if (upstreamIds !== undefined) await setConnectionAccess(tx, user.id, clientId, upstreamIds)
+    await setConnectionAccess(tx, user.id, clientId, { upstreamIds, toolKinds })
   })
   if (accessSent) notifyToolsChanged(user.id)
   return noContent(event)

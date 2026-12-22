@@ -1,14 +1,34 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import type { ToolKind } from '#shared/api-types'
+import { useToolNames } from '~/composables/useToolNames'
 import { Button } from '~/components/ui/button'
 import { Checkbox } from '~/components/ui/checkbox'
+import { Input } from '~/components/ui/input'
+import { kindLabel } from '~/lib/labels'
+import { searchTerms, searchUpstreams } from '~/lib/upstream-search'
 
 /** Which upstreams a client or token may use: `null` = all (also future ones), otherwise exactly these IDs. */
-const props = defineProps<{ upstreams: Array<{ id: string, name: string, enabled?: boolean }>, legend: string, idPrefix: string, error?: string }>()
+// `kinds`: allowed tool kinds of the client; the search only considers those tools.
+const props = defineProps<{ upstreams: Array<{ id: string, name: string, enabled?: boolean }>, legend: string, idPrefix: string, error?: string, kinds?: ToolKind[] | null }>()
 const model = defineModel<string[] | null>({ required: true })
 const ids = computed(() => props.upstreams.map(u => u.id))
 const picked = computed(() => new Set(model.value ?? []))
 const count = computed(() => ids.value.filter(i => picked.value.has(i)).length)
+
+const MAX_TOOLS_SHOWN = 3
+const query = ref('')
+const searching = computed(() => searchTerms(query.value).length > 0)
+const listShown = () => model.value !== null && props.upstreams.length > 0
+const { tools: toolNames } = useToolNames(listShown)
+const results = computed(() => searchUpstreams(props.upstreams, toolNames.value, query.value, props.kinds))
+watch(listShown, (shown) => { if (!shown) query.value = '' })
+
+// While searching, the bulk buttons only touch the results; hidden upstreams keep their state.
+function selectShown(on: boolean) {
+  const shown = new Set(results.value.map(r => r.upstream.id))
+  model.value = ids.value.filter(i => (shown.has(i) ? on : picked.value.has(i)))
+}
 // Switching "all" off starts with everything ticked, so that deselecting a few is easy.
 function setAll(on: boolean | 'indeterminate') { model.value = on === true ? null : [...ids.value] }
 function toggle(id: string, on: boolean | 'indeterminate') { model.value = ids.value.filter(i => (i === id ? on === true : picked.value.has(i))) }
@@ -28,16 +48,22 @@ function toggle(id: string, on: boolean | 'indeterminate') { model.value = ids.v
         <div class="flex flex-wrap items-center gap-2">
           <span class="mr-auto text-xs text-muted-foreground" role="status">{{ $t('common.upstreamPicker.count', { n: count, total: upstreams.length }) }}</span>
           <div class="flex gap-2">
-            <Button type="button" variant="outline" size="sm" @click="model = [...ids]">{{ $t('common.upstreamPicker.selectAll') }}</Button>
-            <Button type="button" variant="outline" size="sm" @click="model = []">{{ $t('common.upstreamPicker.selectNone') }}</Button>
+            <Button type="button" variant="outline" size="sm" :disabled="!results.length" @click="selectShown(true)">{{ $t(searching ? 'common.upstreamPicker.selectMatches' : 'common.upstreamPicker.selectAll') }}</Button>
+            <Button type="button" variant="outline" size="sm" :disabled="!results.length" @click="selectShown(false)">{{ $t(searching ? 'common.upstreamPicker.deselectMatches' : 'common.upstreamPicker.selectNone') }}</Button>
           </div>
         </div>
-        <ul class="max-h-60 overflow-y-auto overscroll-contain rounded-md border" data-testid="upstream-list">
-          <li v-for="u in upstreams" :key="u.id">
+        <Input v-model="query" type="search" autocomplete="off" :aria-label="$t('common.upstreamPicker.search')" :placeholder="$t('common.upstreamPicker.search')" data-testid="upstream-search" @keydown.enter.prevent />
+        <p v-if="!results.length" class="text-[13px] text-muted-foreground" role="status">{{ $t('common.upstreamPicker.noMatches') }}</p>
+        <ul v-else class="max-h-60 overflow-y-auto overscroll-contain rounded-md border" data-testid="upstream-list">
+          <li v-for="{ upstream: u, tools } in results" :key="u.id">
             <label class="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1.5 hover:bg-accent">
               <Checkbox :id="`${idPrefix}-${u.id}`" class="size-5" :model-value="picked.has(u.id)" @update:model-value="(v) => toggle(u.id, v)" />
-              <span class="min-w-0 text-sm break-words">{{ u.name }}</span>
-              <span v-if="u.enabled === false" class="ml-auto text-xs text-muted-foreground">{{ $t('common.upstreamPicker.disabled') }}</span>
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm break-words">{{ u.name }}</span>
+                <span v-for="tool in tools.slice(0, MAX_TOOLS_SHOWN)" :key="tool.name" class="block text-xs text-muted-foreground"><span class="mono break-all">{{ tool.name }}</span> · {{ kindLabel(tool.kind) }}</span>
+                <span v-if="tools.length > MAX_TOOLS_SHOWN" class="block text-xs text-muted-foreground">{{ $t('common.upstreamPicker.moreTools', { n: tools.length - MAX_TOOLS_SHOWN }) }}</span>
+              </span>
+              <span v-if="u.enabled === false" class="text-xs text-muted-foreground">{{ $t('common.upstreamPicker.disabled') }}</span>
             </label>
           </li>
         </ul>

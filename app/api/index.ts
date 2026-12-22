@@ -1,9 +1,9 @@
 import type {
   AdminUserLimitsInput, AdminSettings, AdminSettingsResult, AdminUserList, AllowlistEntry, AllowlistInput, AllowlistList,
-  AuditList, AuthSession, DeviceVerification, Capabilities, PublicConfig, MeSettings, ConnectionList, ConsentDeviceInput, ConsentInfo, Dashboard, DcrMode, DcrPolicy, InviteInfo, InviteCreated,
+  AuditList, AuthSession, DeviceVerification, Capabilities, PublicConfig, MeSettings, ConnectionList, ConnectionPatchInput, ConsentDeviceInput, ConsentInfo, Dashboard, DcrMode, DcrPolicy, InviteInfo, InviteCreated,
   InviteList, LinkInfo, LinkTestResult, OAuthClientAdminList, PatCreateInput, PatCreated, PatList, SecretInput, SecretResult,
   AdminStats, HealthHistory, UpstreamStats, StatsSummary, StatsWindow, StdioDraft, UpstreamAuthProbe, UpstreamOAuthStart, UpstreamTestResult, UpstreamToolList, UpstreamDetail, UpstreamInput, UpstreamList, UpstreamPatch, UpstreamToolItem, AdminUser,
-  UpstreamImportInput, UpstreamImportResult, UpstreamTagList, ToolMode,
+  UpstreamImportInput, UpstreamImportResult, UpstreamTagList, ToolMode, UpstreamToolNames,
 } from '#shared/api-types'
 import { API_PATHS } from '#shared/api-types'
 import { ApiError, del, get, http, patch, post, put } from './http'
@@ -60,6 +60,7 @@ export const meApi = {
   patchSettings: (b: Partial<MeSettings>) => patch<MeSettings>(API_PATHS.meSettings, b),
   /** Self-deletion; wrong password is a 403 (not 401), so the session handler does not fire. */
   deleteAccount: (b: { password: string, confirmEmail: string }) => http<undefined>('DELETE', '/api/me', { body: b }).then(() => undefined),
+  toolNames: () => get<UpstreamToolNames>(API_PATHS.toolNames),
   pats: () => get<PatList>(API_PATHS.pats),
   createPat: (b: PatCreateInput) => post<PatCreated>(API_PATHS.pats, b),
   revokePat: (id: string) => del(`${API_PATHS.pats}/${enc(id)}`),
@@ -68,7 +69,7 @@ export const meApi = {
   connections: () => get<ConnectionList>(API_PATHS.connections),
   revokeConnection: (clientId: string) => del(`${API_PATHS.connections}/${enc(clientId)}`),
   renameConnection: (clientId: string, deviceName: string | null) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, { deviceName }),
-  setConnectionUpstreams: (clientId: string, upstreamIds: string[] | null) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, { upstreamIds }),
+  setConnectionAccess: (clientId: string, b: Pick<ConnectionPatchInput, 'upstreamIds' | 'toolKinds'>) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, b),
   setConnectionToolMode: (clientId: string, toolMode: ToolMode | null) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, { toolMode }),
 }
 

@@ -47,11 +47,14 @@ export function seedUpstreams(): UpstreamDetail[] {
 }
 
 const BASE = ['list_issues', 'get_issue', 'create_issue', 'update_issue', 'delete_issue', 'search_code', 'get_file', 'list_projects']
+/** Names only one upstream has (they replace its last generated ones), so that the tool search can tell upstreams apart. */
+const OWN: Record<string, string[]> = { 'filesystem': ['read_directory', 'move_file'], 'postgres-prod': ['run_query', 'list_invoices'] }
 export function seedTools(u: UpstreamDetail): UpstreamToolItem[] {
+  const own = OWN[u.slug] ?? []
   return Array.from({ length: u.toolsTotal }, (_, i) => {
     const base = BASE[i % BASE.length]!
-    const name = i < BASE.length ? base : `${base}_${Math.floor(i / BASE.length) + 1}`
-    const annotations = /^(list|get|search)/.test(base) ? { readOnlyHint: true } : /^delete/.test(base) ? { destructiveHint: true } : { readOnlyHint: false }
+    const name = own[i - (u.toolsTotal - own.length)] ?? (i < BASE.length ? base : `${base}_${Math.floor(i / BASE.length) + 1}`)
+    const annotations = /^(list|get|search|read)/.test(name) ? { readOnlyHint: true } : /^delete/.test(name) ? { destructiveHint: true } : /^run/.test(name) ? undefined : { readOnlyHint: false }
     return { name, title: null, description: `Beschreibung für ${name} (Text vom Upstream, nicht vertrauenswürdig).`, enabled: i < u.toolsEnabled, gone: false, firstSeenAt: ago(5000), lastSeenAt: ago(5), annotations }
   })
 }
@@ -78,12 +81,12 @@ export const seedPats = (): PatSummary[] => [
 ]
 
 export const seedConnections = (): ConnectionSummary[] => [
-  { clientId: 'claude-code', deviceName: 'MacBook Pro', name: 'Claude Code', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: true, grantedAt: ago(60 * 24 * 14), lastUsedAt: ago(1), active: true, toolMode: null, upstreamIds: null },
-  { clientId: 'cursor', deviceName: 'MacBook Pro', name: 'Cursor', scopes: ['mcp:tools'], redirectHost: 'anysphere.cursor-retrieval', allowlisted: true, grantedAt: ago(60 * 24 * 9), lastUsedAt: ago(3), active: true, toolMode: null, upstreamIds: null },
-  { clientId: 'claude-web', deviceName: 'Browser', name: 'Claude', scopes: ['mcp:tools', 'mcpwarden:admin'], redirectHost: 'claude.ai', allowlisted: true, grantedAt: ago(60 * 24 * 7), lastUsedAt: ago(40), active: false, toolMode: null, upstreamIds: null },
-  { clientId: 'zed', name: 'Zed', scopes: ['mcp:tools'], redirectHost: 'zed', allowlisted: true, grantedAt: ago(60 * 24 * 3), lastUsedAt: ago(70), active: false, toolMode: null, upstreamIds: ['up_1', 'up_2', 'up_3'] },
-  { clientId: 'agent-x', name: 'agent.example.org', scopes: ['mcp:tools'], redirectHost: 'agent.example.org', allowlisted: false, grantedAt: ago(60 * 24), lastUsedAt: ago(2), active: true, toolMode: null, upstreamIds: null },
-  { clientId: 'old', name: 'Alter Client', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: false, grantedAt: ago(60 * 24 * 40), lastUsedAt: null, active: false, toolMode: null, upstreamIds: null },
+  { clientId: 'claude-code', deviceName: 'MacBook Pro', name: 'Claude Code', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: true, grantedAt: ago(60 * 24 * 14), lastUsedAt: ago(1), active: true, toolMode: null, upstreamIds: null, toolKinds: null },
+  { clientId: 'cursor', deviceName: 'MacBook Pro', name: 'Cursor', scopes: ['mcp:tools'], redirectHost: 'anysphere.cursor-retrieval', allowlisted: true, grantedAt: ago(60 * 24 * 9), lastUsedAt: ago(3), active: true, toolMode: null, upstreamIds: null, toolKinds: null },
+  { clientId: 'claude-web', deviceName: 'Browser', name: 'Claude', scopes: ['mcp:tools', 'mcpwarden:admin'], redirectHost: 'claude.ai', allowlisted: true, grantedAt: ago(60 * 24 * 7), lastUsedAt: ago(40), active: false, toolMode: null, upstreamIds: null, toolKinds: null },
+  { clientId: 'zed', name: 'Zed', scopes: ['mcp:tools'], redirectHost: 'zed', allowlisted: true, grantedAt: ago(60 * 24 * 3), lastUsedAt: ago(70), active: false, toolMode: null, upstreamIds: ['up_1', 'up_2', 'up_3'], toolKinds: null },
+  { clientId: 'agent-x', name: 'agent.example.org', scopes: ['mcp:tools'], redirectHost: 'agent.example.org', allowlisted: false, grantedAt: ago(60 * 24), lastUsedAt: ago(2), active: true, toolMode: null, upstreamIds: null, toolKinds: null },
+  { clientId: 'old', name: 'Alter Client', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: false, grantedAt: ago(60 * 24 * 40), lastUsedAt: null, active: false, toolMode: null, upstreamIds: null, toolKinds: null },
 ]
 
 export const seedAllowlist = (): AllowlistEntry[] => [

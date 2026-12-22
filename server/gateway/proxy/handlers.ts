@@ -1,4 +1,6 @@
 import type { CallToolResult, Tool } from '@modelcontextprotocol/client'
+import type { StatsSummary, ToolKind } from '#shared/api-types'
+import { classifyToolKind } from '#shared/tool-kind'
 import { mergeTimeouts } from '../config'
 import type { AuthContext, ToolDef, ToolSource } from '../ports'
 import { ToolNotFoundError } from '../ports'
@@ -13,7 +15,6 @@ import type { GatewayStore, UpstreamRow } from '../upstream/types'
 import { upstreamContext } from '../upstream/context'
 import { errorResult, type GatewayErrorCode } from './errors'
 import { isStatsWindow, type StatsQuery } from '../stats/query'
-import type { StatsSummary } from '#shared/api-types'
 
 /** Name of the built-in statistics tool; it has no `__`, so it can never collide with `<slug>__<tool>`. */
 export const GET_STATS_TOOL = 'get_stats'
@@ -49,6 +50,9 @@ export type CoreDeps = {
  * would fill the memory), a PAT via its stable ID.
  */
 export const limiterTokenKey = (ctx: AuthContext) => (ctx.clientId ? `${ctx.clientId}:${ctx.userId}` : ctx.tokenId)
+
+/** Tool-kind restriction of the connection; without one everything passes. */
+const kindAllowed = (ctx: AuthContext, kind: ToolKind) => !ctx.toolKinds || ctx.toolKinds.includes(kind)
 
 const bytes = (v: unknown) => { try { return JSON.stringify(v)?.length ?? 0 } catch { return 0 } }
 
@@ -104,7 +108,8 @@ export class GatewayCore implements ToolSource {
         tools = stale.tools
       }
       const flags = await this.d.store.toolFlags(up.userId, up.id)
-      const out = tools.filter(x => flags.get(x.name) !== false).map(x => ({ ...x, name: namespaced(up.slug, x.name) }))
+      // The kind comes from the annotations delivered with the catalog that is being served
+      const out = tools.filter(x => flags.get(x.name)?.enabled !== false && kindAllowed(ctx, classifyToolKind(x.annotations))).map(x => ({ ...x, name: namespaced(up.slug, x.name) }))
       const ms = Math.round(performance.now() - u0)
       this.stat(ctx, up, up.slug, { kind: 'list', status, totalMs: ms, upstreamMs: hit ? 0 : ms, cacheHit: hit, resBytes: bytes(out) })
       return out
@@ -123,10 +128,22 @@ export class GatewayCore implements ToolSource {
     if (!up || !up.enabled || up.userId !== ctx.userId || (ctx.upstreamIds && !ctx.upstreamIds.includes(up.id))) throw new ToolNotFoundError(name)
     // The filter is checked server-side on EVERY call; unknown names are first synchronized against the catalog.
     let flags = await this.d.store.toolFlags(up.userId, up.id)
-    if (!flags.has(parsed.tool) && up.setup === 'ready') {
-      try { await this.d.catalog.list(up, opts.signal, undefined, ctx.userId); flags = await this.d.store.toolFlags(up.userId, up.id) } catch { /* unbekannt bleibt unbekannt */ }
+    // With a kind restriction the decision needs the kind of the current catalog, not of an earlier one.
+    const outdated = !!ctx.toolKinds && (flags.get(parsed.tool)?.kind == null || !this.d.catalog.isFresh(up))
+    if ((!flags.has(parsed.tool) || outdated) && up.setup === 'ready') {
+      // No listing while the breaker is open; whatever cannot be checked then stays refused.
+      const retryAt = ctx.toolKinds ? this.d.healthFor(up).breaker.nextRetryAt : null
+      try {
+        if (retryAt === null || retryAt <= Date.now()) {
+          await this.d.catalog.list(up, opts.signal, undefined, ctx.userId)
+          flags = await this.d.store.toolFlags(up.userId, up.id)
+        }
+      } catch { /* unbekannt bleibt unbekannt */ }
     }
-    if (flags.get(parsed.tool) !== true) throw new ToolNotFoundError(name)
+    const state = flags.get(parsed.tool)
+    if (state?.enabled !== true || !kindAllowed(ctx, state.kind ?? 'unknown')) throw new ToolNotFoundError(name)
+    // Fail closed: a restricted connection never calls on the strength of an outdated catalog.
+    if (ctx.toolKinds && up.setup === 'ready' && !this.d.catalog.isFresh(up)) throw new ToolNotFoundError(name)
 
     const done = (res: CallToolResult, status: CallStatRow['status'], upstreamMs: number | null, retries = 0): CallToolResult => {
       const total = Math.round(performance.now() - t0)

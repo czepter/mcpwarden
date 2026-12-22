@@ -1,6 +1,6 @@
 import type { ConnectionPatchInput } from '#shared/api-types'
 import { clientKey } from '../../../auth/auth-context'
-import { readOwnUpstreamIds, setConnectionAccess } from '../../../auth/connection-access'
+import { readOwnUpstreamIds, readToolKinds, setConnectionAccess } from '../../../auth/connection-access'
 import { ownsConnection, renameConnection, sanitizeDeviceName } from '../../../auth/device-name'
 import { readToolMode } from '../../../auth/tool-mode'
 import { getDb } from '../../../db'
@@ -9,7 +9,7 @@ import { notifyToolsChanged } from '../../../mcp/notify'
 import { apiError, noContent, noStore, readObject } from '../../../utils/api'
 import { requireUser } from '../../../utils/session'
 
-// Device label (`null` or empty clears it), tool mode (`null` = account default) and upstream restriction (`null` = all) of an own connection.
+// Device label (`null` or empty clears it), tool mode (`null` = account default), upstream and tool-kind restriction (`null` = all) of an own connection.
 // Other users' connections yield 404.
 export default defineEventHandler(async (event) => {
   const { user } = await requireUser(event)
@@ -22,12 +22,13 @@ export default defineEventHandler(async (event) => {
   const clientId = getRouterParam(event, 'clientId') ?? ''
   if (!(await ownsConnection(db, user.id, clientId))) throw apiError(404, 'not_found', 'connection not found')
   const upstreamIds = body.upstreamIds === undefined ? undefined : await readOwnUpstreamIds(db, user.id, body.upstreamIds)
-  const accessSent = toolMode !== undefined || upstreamIds !== undefined
+  const toolKinds = body.toolKinds === undefined ? undefined : readToolKinds(body.toolKinds)
+  const accessSent = toolMode !== undefined || upstreamIds !== undefined || toolKinds !== undefined
   await db.transaction(async (tx) => {
-    // A body with only `toolMode` or `upstreamIds` leaves the label alone.
+    // A body with only access settings leaves the label alone.
     if (body.deviceName !== undefined || !accessSent) await renameConnection(tx, user.id, clientId, name)
     if (toolMode !== undefined) await new GatewayRepo(tx).setClientToolMode(user.id, clientKey('oauth', clientId), toolMode)
-    if (upstreamIds !== undefined) await setConnectionAccess(tx, user.id, clientId, upstreamIds)
+    await setConnectionAccess(tx, user.id, clientId, { upstreamIds, toolKinds })
   })
   if (accessSent) notifyToolsChanged(user.id)
   return noContent(event)

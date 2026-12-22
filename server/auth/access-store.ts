@@ -15,7 +15,7 @@ export function createDrizzleAccessStore(db: Db, hooks: { onFirstConnection?: (u
     async loadOAuthAccess(userId, clientId, now) {
       const [row] = await db.select({
         id: user.id, role: user.role, banned: user.banned, banExpires: user.banExpires,
-        cId: oauthClient.clientId, cName: oauthClient.name, cDisabled: oauthClient.disabled, upstreamIds: oauthConnectionAccess.upstreamIds,
+        cId: oauthClient.clientId, cName: oauthClient.name, cDisabled: oauthClient.disabled, upstreamIds: oauthConnectionAccess.upstreamIds, toolKinds: oauthConnectionAccess.toolKinds,
         hasConsent: sql<boolean>`exists (select 1 from ${oauthConsent} where ${oauthConsent.userId} = ${user.id} and ${oauthConsent.clientId} = ${clientId})`,
         // Live refresh token: not revoked, not expired (review B11; offline_access is a required scope).
         hasLiveRefreshToken: sql<boolean>`exists (select 1 from ${oauthRefreshToken} where ${oauthRefreshToken.userId} = ${user.id} and ${oauthRefreshToken.clientId} = ${clientId} and ${oauthRefreshToken.revoked} is null and ${oauthRefreshToken.expiresAt} > ${now})`,
@@ -28,6 +28,7 @@ export function createDrizzleAccessStore(db: Db, hooks: { onFirstConnection?: (u
         hasConsent: row.hasConsent === true,
         hasLiveRefreshToken: row.hasLiveRefreshToken === true,
         upstreamIds: row.upstreamIds,
+        toolKinds: row.toolKinds,
       }
     },
     async loadPatAccess(tokenHash) {

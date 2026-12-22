@@ -100,7 +100,7 @@ export function createGateway(o: GatewayOptions) {
   // Same visibility rules as the catalog (owner, enabled, token restriction); counts come from the stored tool flags.
   // The status is only read: `healthFor` would publish it, and browsing must not write anything.
   const connections = async (ctx: import('./ports').AuthContext) => {
-    const [ups, counts] = await Promise.all([o.store.listEnabledUpstreams(ctx.userId), o.store.toolCounts(ctx.userId)])
+    const [ups, counts] = await Promise.all([o.store.listEnabledUpstreams(ctx.userId), o.store.toolCounts(ctx.userId, ctx.toolKinds)])
     return ups.filter(u => u.userId === ctx.userId && (!ctx.upstreamIds || ctx.upstreamIds.includes(u.id)))
       .map(u => ({ id: u.id, slug: u.slug, name: u.name, status: health.get(u.id)?.status ?? u.status, setup: u.setup, tools: counts.get(u.id) ?? null }))
   }

@@ -4,6 +4,7 @@ import { ApiError } from '~/api/http'
 import ErrorState from '~/components/common/ErrorState.vue'
 import LoadingRows from '~/components/common/LoadingRows.vue'
 import UpstreamPicker from '~/components/common/UpstreamPicker.vue'
+import ToolKindPicker from '~/components/common/ToolKindPicker.vue'
 import RelativeTime from '~/components/common/RelativeTime.vue'
 import { Alert } from '~/components/ui/alert'
 import { Button } from '~/components/ui/button'
@@ -11,7 +12,7 @@ import { Checkbox } from '~/components/ui/checkbox'
 import { Switch } from '~/components/ui/switch'
 import { FEATURES } from '~/lib/features'
 import { scopeLabel } from '~/lib/labels'
-import type { ToolMode } from '#shared/api-types'
+import type { ToolKind, ToolMode } from '#shared/api-types'
 
 definePageMeta({ layout: 'auth-card' })
 const { t } = useI18n()
@@ -44,28 +45,34 @@ const TOOL_MODES = ['', 'direct', 'meta'] as const
 const toolMode = ref<ToolMode | ''>('') // '' = account default
 const upstreamIds = ref<string[] | null>(null) // null = all
 const upstreamError = ref('')
+const toolKinds = ref<ToolKind[] | null>(null) // null = all
+const kindError = ref('')
 // Prefill from an existing connection. IDs of deleted upstreams are dropped; a restriction that becomes empty stays one (never "all").
 watch(info, (i) => {
   if (!i) return
   if (!deviceName.value) deviceName.value = i.suggestedDeviceName ?? ''
   toolMode.value = i.toolMode ?? ''
   upstreamIds.value = i.upstreamIds?.filter(id => i.upstreams.some(u => u.id === id)) ?? null
+  toolKinds.value = i.toolKinds
 }, { immediate: true })
 watch(upstreamIds, () => { upstreamError.value = '' })
+watch(toolKinds, () => { kindError.value = '' })
 const modeLabel = (m: ToolMode | '') => m ? t(`settings.connections.mode_${m}`) : t('settings.connections.clientModeInherit', { mode: t(`settings.connections.mode_${info.value?.defaultToolMode ?? 'direct'}`) })
 const modeDesc = (m: ToolMode | '') => t(`settings.connections.mode_${m || (info.value?.defaultToolMode ?? 'direct')}Desc`)
 
 async function decide(accept: boolean) {
   failure.value = ''
   const hasUpstreams = !!info.value?.upstreams.length
-  if (accept && hasUpstreams && upstreamIds.value?.length === 0) { upstreamError.value = t('common.upstreamPicker.pick'); return }
+  if (accept && toolKinds.value?.length === 0) kindError.value = t('common.toolKinds.pick')
+  if (accept && hasUpstreams && upstreamIds.value?.length === 0) upstreamError.value = t('common.upstreamPicker.pick')
+  if (accept && (kindError.value || upstreamError.value)) return
   busy.value = true
   try {
     const scopes = [...required.value.map(s => s.name), ...(adminScope.value && adminOn.value ? ['mcpwarden:admin'] : [])]
     if (accept) {
       // Fail closed: access is only granted once the chosen restrictions are stored. Without any upstream to choose from, an existing restriction stays untouched.
       try {
-        await oauthApi.consentDevice({ deviceName: deviceName.value.trim() || null, toolMode: toolMode.value || null, ...(!hasUpstreams && upstreamIds.value ? {} : { upstreamIds: upstreamIds.value }) }, query.value)
+        await oauthApi.consentDevice({ deviceName: deviceName.value.trim() || null, toolMode: toolMode.value || null, toolKinds: toolKinds.value, ...(!hasUpstreams && upstreamIds.value ? {} : { upstreamIds: upstreamIds.value }) }, query.value)
       } catch (e) {
         failure.value = `${t('auth.consent.saveFailed')}${e instanceof ApiError ? ` (${e.message})` : ''}`
         return
@@ -136,7 +143,8 @@ async function decide(accept: boolean) {
           <span><span class="block text-sm font-medium">{{ modeLabel(m) }}</span><span class="block text-xs text-muted-foreground">{{ modeDesc(m) }}</span></span>
         </label>
       </fieldset>
-      <UpstreamPicker v-model="upstreamIds" :upstreams="info.upstreams" :legend="$t('common.upstreamPicker.legend')" id-prefix="consent-up" :error="upstreamError" />
+      <ToolKindPicker v-model="toolKinds" :upstreams="info.upstreams" :upstream-ids="upstreamIds" id-prefix="consent-kind" :error="kindError" />
+      <UpstreamPicker v-model="upstreamIds" :kinds="toolKinds" :upstreams="info.upstreams" :legend="$t('common.upstreamPicker.legend')" id-prefix="consent-up" :error="upstreamError" />
       <div class="flex flex-col gap-1.5">
         <label for="consent-device" class="text-sm font-medium">{{ $t('auth.consent.deviceLabel') }}</label>
         <input id="consent-device" v-model="deviceName" type="text" maxlength="64" autocomplete="off" class="h-11 rounded-md border bg-card px-3 text-sm" data-testid="consent-device">
