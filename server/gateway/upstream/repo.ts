@@ -159,6 +159,14 @@ export class GatewayRepo implements GatewayStore {
     return new Map(rows.map(r => [r.name, r.enabled]))
   }
 
+  async toolCounts(userId: string) {
+    const rows = await this.db.select({ upstreamId: upstreamTool.upstreamId, enabled: upstreamTool.enabled }).from(upstreamTool)
+      .where(and(eq(upstreamTool.userId, userId), eq(upstreamTool.gone, false)))
+    const out = new Map<string, number>()
+    for (const r of rows) out.set(r.upstreamId, (out.get(r.upstreamId) ?? 0) + (r.enabled ? 1 : 0))
+    return out
+  }
+
   // --- REST tools ---
   /** Active definitions for the adapter (the runtime path). */
   async listRestTools(userId: string, upstreamId: string): Promise<RestToolRow[]> {

@@ -86,7 +86,7 @@ export function createGateway(o: GatewayOptions) {
   // (processes = 0) would never kick in.
   const sweeper = setInterval(() => { limiter.prune(); void pool.sweepIdle(o.poolIdleMs ?? POOL_IDLE_MS).catch(e => o.log?.('pool sweep', e)) }, o.sweepMs ?? 60_000)
   sweeper.unref()
-  const catalog = new Catalog({ pool, store: o.store, now: o.now })
+  const catalog = new Catalog({ pool, store: o.store, now: o.now, onToolsChanged: o.notifyChanged })
   const stats = new StatsBuffer({ write: o.statsWrite, log: o.log })
   stats.start() // timed flush (flushMs), otherwise rows would stay in memory until shutdown
   const health = new Map<string, UpstreamHealth>()
@@ -97,9 +97,16 @@ export function createGateway(o: GatewayOptions) {
     return h
   }
   const core = new GatewayCore({ store: o.store, pool, catalog, limiter, stats, healthFor, notifyChanged: o.notifyChanged, statsRead: o.statsRead })
+  // Same visibility rules as the catalog (owner, enabled, token restriction); counts come from the stored tool flags.
+  // The status is only read: `healthFor` would publish it, and browsing must not write anything.
+  const connections = async (ctx: import('./ports').AuthContext) => {
+    const [ups, counts] = await Promise.all([o.store.listEnabledUpstreams(ctx.userId), o.store.toolCounts(ctx.userId)])
+    return ups.filter(u => u.userId === ctx.userId && (!ctx.upstreamIds || ctx.upstreamIds.includes(u.id)))
+      .map(u => ({ id: u.id, slug: u.slug, name: u.name, status: health.get(u.id)?.status ?? u.status, setup: u.setup, tools: counts.get(u.id) ?? null }))
+  }
   return {
     toolSource: (o.getToolMode
-      ? new MetaToolSource({ inner: core, getMode: o.getToolMode, stats, alwaysVisible: () => (o.statsRead ? [GET_STATS_DEF] : []) })
+      ? new MetaToolSource({ inner: core, getMode: o.getToolMode, stats, alwaysVisible: () => (o.statsRead ? [GET_STATS_DEF] : []), connections })
       : core) as import('./ports').ToolSource,
     core, pool, catalog, limiter, stats, healthFor, safeFetch, credentials, oauth,
     /** Latency check (p95 vs 7-day baseline): `slow` maps upstream ID -> reason; everything else is cleared. Unknown IDs are ignored. */

@@ -25,10 +25,10 @@ describe('meta-tool mode', () => {
     await expect(h.gw.toolSource.callTool(ctx, 'find_tools', { query: 'echo' }, { signal: sig() })).rejects.toBeInstanceOf(ToolNotFoundError)
   })
 
-  it('meta mode: list is only the three meta tools plus get_stats, no upstream is contacted for it', async () => {
+  it('meta mode: list is the meta tools, one list tool per ready upstream and get_stats; no upstream is contacted for it', async () => {
     mk(); h.store.addUpstream('A', { slug: 'one', url: a.url }); modes.set('A', 'meta')
     const names = (await h.gw.toolSource.listTools(ctxFor('A'))).map(t => t.name)
-    expect(names).toEqual(['find_tools', 'describe_tool', 'invoke_tool', 'get_stats'])
+    expect(names).toEqual(['find_tools', 'describe_tool', 'invoke_tool', 'list_connections', 'one_list_tools', 'get_stats'])
     expect(h.gw.pool.count()).toBe(0)
   })
 
@@ -111,7 +111,9 @@ describe('meta-tool mode', () => {
     const names = async () => ((await rpc('tools/list')).result?.tools ?? (() => { throw new Error('rpc: ' + JSON.stringify(rpcLast)) })() as Array<{ name: string }>).map(t => t.name)
     expect(await names()).toContain('one__echo')
     modes.set('A', 'meta')
-    expect(await names()).toEqual(['find_tools', 'describe_tool', 'invoke_tool', 'get_stats'])
+    expect(await names()).toEqual(['find_tools', 'describe_tool', 'invoke_tool', 'list_connections', 'one_list_tools', 'get_stats'])
+    const listed = await rpc('tools/call', { name: 'one_list_tools', arguments: { query: 'echo' } })
+    expect(listed.result.structuredContent.tools.map((t: { name: string }) => t.name)).toContain('one__echo')
     const call = await rpc('tools/call', { name: 'invoke_tool', arguments: { name: 'one__echo', arguments: { text: 'hi' } } })
     expect(call.result.content[0].text).toBe('hi')
     const bad = await rpc('tools/call', { name: 'invoke_tool', arguments: { name: 'one__guess', arguments: {} } })

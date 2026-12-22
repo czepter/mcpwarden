@@ -35,5 +35,8 @@ export class MemoryStore implements GatewayStore {
   }
   async listRestTools(userId: string, upstreamId: string) { return this.restTools.get(`${userId}:${upstreamId}`) ?? [] }
   async toolFlags(userId: string, upstreamId: string) { return new Map(this.tools.get(`${userId}:${upstreamId}`) ?? []) }
+  async toolCounts(userId: string) {
+    return new Map([...this.tools].filter(([k, m]) => k.startsWith(`${userId}:`) && m.size).map(([k, m]) => [k.slice(userId.length + 1), [...m.values()].filter(Boolean).length]))
+  }
   setToolEnabled(userId: string, upstreamId: string, name: string, enabled: boolean) { this.tools.get(`${userId}:${upstreamId}`)!.set(name, enabled) }
 }

@@ -32,7 +32,7 @@ afterAll(async () => { await h.gw.shutdown(500); await client.close(); await fak
 const oauth = ctxFor('A', { tokenType: 'oauth', clientId: 'bot', tokenId: 'jti-1' })
 const pat = ctxFor('A', { tokenId: 'bot' }) // same id as the OAuth client: the key prefix keeps them apart
 const names = async (ctx: typeof oauth) => (await h.gw.toolSource.listTools(ctx)).map(t => t.name)
-const META = ['find_tools', 'describe_tool', 'invoke_tool']
+const META = ['find_tools', 'describe_tool', 'invoke_tool', 'list_connections', 'one_list_tools']
 
 describe('per-connection tool mode', () => {
   it('derives a key that survives token renewal', () => {

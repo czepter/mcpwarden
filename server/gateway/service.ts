@@ -2,7 +2,7 @@
  * Application logic for upstreams, tools, capabilities, dashboard and admin. The routes under server/api/** are
  * thin wrappers; validation, authorization, audit and coordination with pool/catalog/status live here.
  */
-import { metaContextTokens } from './proxy/meta'
+import { listToolDef, metaContextTokens } from './proxy/meta'
 import { GET_STATS_DEF } from './proxy/handlers'
 import { createError } from 'h3'
 import type {
@@ -490,7 +490,9 @@ export async function dashboard(rt: Runtime, who: Who, deps: { connections: Arra
   const pats = await rt.repo.patNames(who.id)
   const accountMode = await rt.repo.getToolMode(who.id)
   const overrides = await rt.repo.listClientToolModes(who.id)
-  const metaTokens = metaContextTokens([GET_STATS_DEF])
+  // Rough: one list tool per enabled, ready upstream; a token restricted to some upstreams sees fewer.
+  const listDefs = (await rt.repo.listUpstreams(who.id)).filter(u => u.enabled && u.setup === 'ready').map(u => listToolDef({ slug: u.slug, name: u.name, tools: u.toolsEnabled }))
+  const metaTokens = metaContextTokens([...listDefs, GET_STATS_DEF])
   const clients: Dashboard['clients'] = []
   const mk = (kind: 'oauth' | 'pat', id: string, name: string, allowlisted: boolean | null, key: string, lastUsed: Date | null, deviceName: string | null = null) => {
     const u = usage.get(key)

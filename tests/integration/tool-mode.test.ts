@@ -52,7 +52,7 @@ describe('tool mode per connection', () => {
 
     expect((await patch(admin, path, { toolMode: 'meta' })).status).toBe(204)
     expect(await item()).toMatchObject({ toolMode: 'meta', deviceName: 'NAS' }) // only the mode changed
-    expect(await toolNames(pat.token)).toContain('find_tools')
+    expect(await toolNames(pat.token)).toEqual(expect.arrayContaining(['find_tools', 'list_connections']))
     const dash = (await admin.request('/api/dashboard')).json as Dashboard
     expect(dash.clients.find(c => c.id === pat.id)?.toolMode).toBe('meta')
 
