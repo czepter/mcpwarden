@@ -12,6 +12,7 @@ import OneTimeSecret from '~/components/common/OneTimeSecret.vue'
 import RelativeTime from '~/components/common/RelativeTime.vue'
 import PageHeader from '~/components/shell/PageHeader.vue'
 import DeviceNameDialog from '~/components/common/DeviceNameDialog.vue'
+import ToolModeSelect from '~/components/common/ToolModeSelect.vue'
 import { Button } from '~/components/ui/button'
 import { Pencil } from '@lucide/vue'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog'
@@ -27,6 +28,7 @@ import type { PatSummary } from '#shared/api-types'
 const { t } = useI18n()
 useHead({ title: () => `${t('settings.tokens.title')} · mcpwarden` })
 const { data, error, status, refresh } = useApi('pats', meApi.pats)
+const settings = useApi('me-settings', meApi.settings)
 const created = ref<{ name: string, token: string } | null>(null)
 const dialog = ref(false)
 const revoke = ref<PatSummary | null>(null)
@@ -63,19 +65,21 @@ async function doRevoke() {
   </PageHeader>
   <OneTimeSecret v-if="created" :title="$t('settings.tokens.createdTitle', { name: created.name })" :value="created.token" @close="created = null" />
   <p v-if="data && full" role="status" class="text-[13px] text-muted-foreground">{{ $t('settings.tokens.limitReached', { max: data.limit.max }) }}</p>
-  <DataSection min-width="640px">
+  <p v-if="data?.items.length" class="text-[13px] text-muted-foreground">{{ $t('settings.connections.modeHint') }}</p>
+  <DataSection min-width="820px">
     <LoadingRows v-if="status === 'pending' && !data" />
     <ErrorState v-else-if="error" :error="error" @retry="refresh()" />
     <EmptyState v-else-if="!data?.items.length" :title="$t('settings.tokens.emptyTitle')" :text="$t('settings.tokens.emptyText')" />
     <Table v-else>
       <caption class="sr-only">{{ $t('settings.tokens.pageTitle') }}</caption>
-      <TableHeader><TableRow class="bg-table-head"><TableHead scope="col">{{ $t('settings.tokens.colName') }}</TableHead><TableHead scope="col">{{ $t('settings.tokens.colPrefix') }}</TableHead><TableHead scope="col">{{ $t('settings.tokens.colCreated') }}</TableHead><TableHead scope="col">{{ $t('settings.tokens.colLastUsed') }}</TableHead><TableHead scope="col"><span class="sr-only">{{ $t('settings.tokens.colActions') }}</span></TableHead></TableRow></TableHeader>
+      <TableHeader><TableRow class="bg-table-head"><TableHead scope="col">{{ $t('settings.tokens.colName') }}</TableHead><TableHead scope="col">{{ $t('settings.tokens.colPrefix') }}</TableHead><TableHead scope="col">{{ $t('settings.tokens.colCreated') }}</TableHead><TableHead scope="col">{{ $t('settings.tokens.colLastUsed') }}</TableHead><TableHead scope="col">{{ $t('settings.connections.colTools') }}</TableHead><TableHead scope="col"><span class="sr-only">{{ $t('settings.tokens.colActions') }}</span></TableHead></TableRow></TableHeader>
       <TableBody>
         <TableRow v-for="p in data.items" :key="p.id">
           <TableCell><div class="font-semibold">{{ p.name }}</div><div v-if="p.deviceName" class="text-xs text-muted-foreground">{{ p.deviceName }}</div><div v-if="p.revokedAt || (p.expiresAt && new Date(p.expiresAt) <= new Date())" class="text-xs text-secondary-foreground">{{ p.revokedAt ? $t('settings.tokens.statusRevoked') : $t('settings.tokens.statusExpired') }}</div></TableCell>
           <TableCell><code class="mono text-xs text-secondary-foreground">{{ p.prefix }}…</code></TableCell>
           <TableCell><RelativeTime :value="p.createdAt" /></TableCell>
           <TableCell><RelativeTime :value="p.lastUsedAt" :empty="$t('settings.tokens.never')" /></TableCell>
+          <TableCell><ToolModeSelect v-if="!p.revokedAt" :value="p.toolMode" :account-default="settings.data.value?.toolMode" :name="p.name" :save="(m) => meApi.setPatToolMode(p.id, m)" /></TableCell>
           <TableCell class="text-right"><Button v-if="!p.revokedAt" variant="ghost" size="icon" class="size-11" :aria-label="$t('common.device.edit', { name: p.name })" data-testid="rename-device" @click="rename = p"><Pencil class="size-4" aria-hidden="true" /></Button><Button v-if="!p.revokedAt" variant="destructive-outline" :aria-label="$t('settings.tokens.revokeLabel', { name: p.name })" @click="revoke = p">{{ $t('settings.tokens.revoke') }}</Button></TableCell>
         </TableRow>
       </TableBody>

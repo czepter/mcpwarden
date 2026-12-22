@@ -63,6 +63,8 @@ export type DeviceVerification = {
 
 /** Body of PATCH /api/me/pats/:id and /api/me/connections/:clientId (null or empty clears the label). */
 export type PatDeviceInput = { deviceName: string | null }
+/** Same PATCH routes: every field is optional. `toolMode: null` = account default. */
+export type ClientPatchInput = Partial<PatDeviceInput & { toolMode: ToolMode | null }>
 
 export type ConsentInfo = {
   client: {
@@ -90,6 +92,7 @@ export type PatSummary = {
   expiresAt: string | null // null = läuft nie ab
   upstreamIds: string[] | null // null = alle Upstreams
   deviceName?: string | null // optional device label (max 64 characters); null/absent = none
+  toolMode: ToolMode | null // override of the account default for this token; null = account default
 }
 export type PatList = { items: PatSummary[], limit: { max: number, active: number } } // max = 20
 export type PatCreated = PatSummary & { token: string }
@@ -106,6 +109,7 @@ export type ConnectionSummary = {
   lastUsedAt: string | null // last call on /mcp, throttled to 1 min precision
   active: boolean // lastUsedAt at most 5 min ago; display "Aktiv"/"Inaktiv" in the frontend
   deviceName?: string | null // device label of this connection (e.g. from the user agent at consent); null/absent = unknown
+  toolMode: ToolMode | null // override of the account default for this connection; null = account default
 }
 export type ConnectionList = { items: ConnectionSummary[] }
 

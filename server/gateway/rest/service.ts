@@ -1,6 +1,7 @@
 /** REST upstream management: validation of the tool definitions, persistence, the sub-routes and the connection test. */
 import type { RestTool, RestToolList, UpstreamDetail } from '#shared/api-types'
 import { apiError } from '../../utils/api'
+import { notifyToolsChanged } from '../../mcp/notify'
 import { assertUrlAllowed, SsrfBlockedError } from '../net/ssrf'
 import type { Runtime } from '../runtime'
 import type { UpstreamRow } from '../upstream/types'
@@ -74,6 +75,7 @@ export async function putRestTools(rt: Runtime, who: Who, id: string, body: Reco
   await rt.gw.pool.invalidate(who.id, id)
   rt.gw.catalog.invalidate(who.id, id)
   await syncRestCatalog(rt, who, id)
+  notifyToolsChanged(who.id)
   return { items: await rt.repo.listRestToolRecords(who.id, id) }
 }
 

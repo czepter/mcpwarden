@@ -47,7 +47,7 @@
     "kindToken": "Token",
     "never": "never",
     "contextTokens": "approx. {n} tokens",
-    "contextTokensMeta": "{n} tokens, meta mode",
+    "contextTokensMeta": "{n} tokens, search only",
     "revoke": "Revoke",
     "revokeLabel": "Revoke {name}",
     "confirmTitle": "Revoke access?",

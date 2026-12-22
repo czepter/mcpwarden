@@ -1,10 +1,21 @@
-import type { Capabilities, ConnectionList, MeSettings, PatCreated, PatList, PatSummary } from '#shared/api-types'
+import type { Capabilities, ClientPatchInput, ConnectionList, MeSettings, PatCreated, PatList, PatSummary } from '#shared/api-types'
 import { currentUser, getState, role, save, scenario, stdioReasonOverride } from '../state'
 import { body, err, json, nid, noContent, route } from '../util'
 
 function mySettings(): MeSettings {
   const s = getState()
   return { notifyStatusMail: s.notifyStatusMail ?? true, notifyNewClient: s.notifyNewClient ?? true, notifyWeekly: s.notifyWeekly ?? false, toolMode: s.toolMode ?? 'direct', theme: s.theme ?? 'system' }
+}
+
+/** Same rules as the backend: `toolMode` alone leaves the device label alone. */
+function patchClient(target: Pick<PatSummary, 'deviceName' | 'toolMode'>, b: ClientPatchInput) {
+  if (b.toolMode !== undefined && b.toolMode !== null && b.toolMode !== 'direct' && b.toolMode !== 'meta') return err(422, 'validation', 'toolMode muss direct, meta oder null sein', 'toolMode')
+  const name = (b.deviceName ?? '').trim() || null
+  if (name && name.length > 64) return err(400, 'invalid_device_name', 'Der Gerätename darf höchstens 64 Zeichen lang sein.', 'deviceName')
+  if (b.deviceName !== undefined || b.toolMode === undefined) target.deviceName = name
+  if (b.toolMode !== undefined) target.toolMode = b.toolMode
+  save()
+  return noContent()
 }
 
 export const meHandlers = [
@@ -61,30 +72,26 @@ export const meHandlers = [
     const rnd = Math.random().toString(36).slice(2, 6)
     const token = `mcpw_pat_${rnd}${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`
     const expiresAt = b.expiresInDays ? new Date(Date.now() + b.expiresInDays * 86_400_000).toISOString() : null
-    const p: PatSummary = { id: nid('pat'), name, deviceName, prefix: `mcpw_pat_${rnd}`, createdAt: new Date().toISOString(), lastUsedAt: null, revokedAt: null, expiresAt, upstreamIds: b.upstreamIds ?? null }
+    const p: PatSummary = { id: nid('pat'), name, deviceName, prefix: `mcpw_pat_${rnd}`, createdAt: new Date().toISOString(), lastUsedAt: null, revokedAt: null, expiresAt, upstreamIds: b.upstreamIds ?? null, toolMode: null }
     s.pats.unshift(p); save() // plaintext only in this response, not in the state
     return json<PatCreated>({ ...p, token }, 201)
   }),
   route('delete', '/api/me/pats/:id', ({ params }) => {
     const p = getState().pats.find(x => x.id === params.id)
     if (!p) return err(404, 'not_found', 'Nicht gefunden.')
-    p.revokedAt ??= new Date().toISOString(); save(); return noContent()
+    p.revokedAt ??= new Date().toISOString(); p.toolMode = null; save(); return noContent()
   }),
   route('patch', '/api/me/pats/:id', async ({ params, request }) => {
     const p = getState().pats.find(x => x.id === params.id)
     if (!p) return err(404, 'not_found', 'Nicht gefunden.')
-    const b = await body<{ deviceName?: string | null }>(request)
-    const name = (b.deviceName ?? '').trim() || null
-    if (name && name.length > 64) return err(400, 'invalid_device_name', 'Der Gerätename darf höchstens 64 Zeichen lang sein.', 'deviceName')
-    p.deviceName = name; save(); return noContent()
+    const b = await body<ClientPatchInput>(request)
+    if (p.revokedAt && b.toolMode !== undefined) return err(404, 'not_found', 'Nicht gefunden.')
+    return patchClient(p, b)
   }),
   route('patch', '/api/me/connections/:id', async ({ params, request }) => {
     const c = getState().connections.find(x => x.clientId === params.id)
     if (!c) return err(404, 'not_found', 'Nicht gefunden.')
-    const b = await body<{ deviceName?: string | null }>(request)
-    const name = (b.deviceName ?? '').trim() || null
-    if (name && name.length > 64) return err(400, 'invalid_device_name', 'Der Gerätename darf höchstens 64 Zeichen lang sein.', 'deviceName')
-    c.deviceName = name; save(); return noContent()
+    return patchClient(c, await body<ClientPatchInput>(request))
   }),
   route('get', '/api/me/connections', () => json<ConnectionList>({ items: scenario() === 'empty' ? [] : getState().connections })),
   route('delete', '/api/me/connections/:id', ({ params }) => {

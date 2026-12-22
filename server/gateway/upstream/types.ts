@@ -47,6 +47,8 @@ export interface GatewayStore {
   /** Upsert of the tools seen (`first_seen_at`, `last_seen_at`, `gone`), returns `enabled` per name. */
   syncTools(userId: string, upstreamId: string, names: string[]): Promise<Map<string, boolean>>
   toolFlags(userId: string, upstreamId: string): Promise<Map<string, boolean>>
+  /** Enabled tools per upstream of the user, in one query; no entry for an upstream whose tools were never listed. */
+  toolCounts(userId: string): Promise<Map<string, number>>
   /** REST upstreams: the tool definitions (only the active ones are exposed). Optional for stores without REST support. */
   listRestTools?(userId: string, upstreamId: string): Promise<import('../rest/adapter').RestToolRow[]>
 }

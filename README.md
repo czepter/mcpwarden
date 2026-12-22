@@ -69,6 +69,8 @@ claude mcp add-json --scope user mcpwarden '{"type":"http","url":"<BASE_URL>/mcp
 
 The helper stores the tokens in `~/.config/mcpwarden/credentials.json` (mode 0600) and refreshes them on its own (access tokens live 5 minutes, refresh tokens 30 days; a machine that stays unused for longer has to run `login` again). `headersHelper` runs on every connect and again after a 401, so no token ever sits in the Claude Code config. If `login` is started by an agent, it can relay the printed URL and code to you (`--json` prints them as one JSON line on stdout). The connection shows up as "mcpwarden CLI" in the web UI under Clients; revoking it there cuts the machine off immediately. Only this first-party client may use the device grant (dynamic registration refuses it), and admins can disable it like any other client.
 
+Tool mode per connection: by default a client sees every active tool. Clients that cannot handle long tool lists (bots, small models) can be set to "Nur Suche" (search only): they see only `find_tools`, `describe_tool`, `invoke_tool`, `list_connections` and one `<slug>_list_tools` per ready upstream (plus built-in tools such as `get_stats`). They can search (`find_tools`, optionally within one `connection`) or browse one upstream's tools page by page. Each OAuth client (Settings, Clients) and each personal access token (Settings, Tokens) can override the account default, which is set on the Clients page.
+
 Note: manual acceptance with real clients (Claude Code, Cursor) has not been recorded yet; the automated OAuth PKCE flow test is `tests/integration/oauth/flow.test.ts`.
 
 ## Upstreams with OAuth

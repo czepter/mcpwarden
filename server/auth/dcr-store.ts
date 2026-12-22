@@ -7,6 +7,8 @@ import type { AllowlistEntry, AllowlistInput, DcrMode, OAuthClientAdmin } from '
 import type { Db } from '../db'
 import { appSetting, dcrAllowlist, oauthClientMeta, oauthConnectionUse } from '../db/schema/mcp'
 import { oauthClient, oauthConsent } from '../db/schema/auth'
+import { clientToolMode } from '../db/schema/gateway'
+import { clientKey } from './auth-context'
 import { BUILTIN_ALLOWLIST, isAllowlisted, sanitizeClientName, type AllowlistPattern } from './dcr-policy'
 import { CLIENT_EXPIRY_MS, clientExpiresAt } from './client-meta'
 
@@ -140,8 +142,9 @@ export async function consentUserIds(db: Db, clientId: string): Promise<string[]
   return [...new Set(rows.map(r => r.u).filter((u): u is string => !!u))]
 }
 
-/** Deletes the client; consents, tokens, meta and usage rows follow via foreign-key cascade. */
+/** Deletes the client; consents, tokens, meta and usage rows follow via foreign-key cascade, the tool mode overrides (no foreign key) explicitly. */
 export async function deleteClient(db: Db, clientId: string): Promise<boolean> {
+  await db.delete(clientToolMode).where(eq(clientToolMode.clientKey, clientKey('oauth', clientId)))
   return (await db.delete(oauthClient).where(eq(oauthClient.clientId, clientId)).returning({ id: oauthClient.id })).length > 0
 }
 

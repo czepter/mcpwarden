@@ -28,7 +28,7 @@ const restTool = z.strictObject({
   id: str(), name: str(), description: nstr, method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']), urlTemplate: str(), inputSchema: z.record(str(), z.unknown()),
   headers: z.record(str(), str()), bodyTemplate: nstr, enabled: bool(), createdAt: str(), updatedAt: str(),
 })
-const patSummary = { id: str(), name: str(), deviceName: nstr.optional(), prefix: str(), createdAt: str(), lastUsedAt: nstr, revokedAt: nstr, expiresAt: nstr, upstreamIds: z.array(str()).nullable() }
+const patSummary = { id: str(), name: str(), deviceName: nstr.optional(), prefix: str(), createdAt: str(), lastUsedAt: nstr, revokedAt: nstr, expiresAt: nstr, upstreamIds: z.array(str()).nullable(), toolMode: z.enum(['direct', 'meta']).nullable() }
 
 export const schemas = {
   session: z.union([z.null(), z.strictObject({ user: z.strictObject({ id: str(), name: str(), email: str(), role: z.enum(['admin', 'user']), banned: bool() }), session: z.strictObject({ id: str(), expiresAt: str() }) })]) satisfies z.ZodType<AuthSession>,
@@ -53,7 +53,7 @@ export const schemas = {
   ]) satisfies z.ZodType<UpstreamTestResult>,
   pats: z.strictObject({ items: z.array(z.strictObject(patSummary)), limit: z.strictObject({ max: num(), active: num() }) }) satisfies z.ZodType<PatList>,
   patCreated: z.strictObject({ ...patSummary, token: str() }) satisfies z.ZodType<PatCreated>,
-  connections: z.strictObject({ items: z.array(z.strictObject({ clientId: str(), name: str(), deviceName: nstr.optional(), scopes: z.array(str()), redirectHost: str(), allowlisted: bool(), grantedAt: str(), lastUsedAt: nstr, active: bool() })) }) satisfies z.ZodType<ConnectionList>,
+  connections: z.strictObject({ items: z.array(z.strictObject({ clientId: str(), name: str(), deviceName: nstr.optional(), scopes: z.array(str()), redirectHost: str(), allowlisted: bool(), grantedAt: str(), lastUsedAt: nstr, active: bool(), toolMode: z.enum(['direct', 'meta']).nullable() })) }) satisfies z.ZodType<ConnectionList>,
   capabilities: z.strictObject({
     mcpUrl: str(), role: z.enum(['admin', 'user']),
     stdio: z.strictObject({ allowed: bool(), reason: z.enum(['instance_disabled', 'not_granted', 'no_capabilities', 'supervisor_unreachable', 'image_slim']).optional() }),

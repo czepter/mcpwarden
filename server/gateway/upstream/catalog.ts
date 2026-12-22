@@ -15,7 +15,7 @@ export type CatalogResult = { tools: Tool[], fetchedAt: number, stale: boolean }
 export class Catalog {
   private cache = new Map<string, { tools: Tool[], fetchedAt: number, version: number }>()
   private inflight = new Map<string, Promise<CatalogResult>>()
-  constructor(private o: { pool: Pool, store: GatewayStore, ttlMs?: number, now?: Clock, limits?: Partial<typeof CATALOG_LIMITS> }) {}
+  constructor(private o: { pool: Pool, store: GatewayStore, ttlMs?: number, now?: Clock, limits?: Partial<typeof CATALOG_LIMITS>, onToolsChanged?: (userId: string) => void }) {}
   private now() { return (this.o.now ?? Date.now)() }
   private key = (up: { userId: string, id: string }) => `${up.userId}:${up.id}`
 
@@ -62,7 +62,10 @@ export class Catalog {
             } while (cursor)
             return list
           })
-          await this.o.store.syncTools(up.userId, up.id, tools.map(x => x.name))
+          const before = this.o.onToolsChanged ? await this.o.store.toolFlags(up.userId, up.id) : null
+          const after = await this.o.store.syncTools(up.userId, up.id, tools.map(x => x.name))
+          // The upstream added or removed tools: clients refetch (tool list, counts in the meta descriptions)
+          if (before && (before.size !== after.size || [...after.keys()].some(n => !before.has(n)))) this.o.onToolsChanged!(up.userId)
           const fetchedAt = this.now()
           this.cache.set(k, { tools, fetchedAt, version: up.version })
           return { tools, fetchedAt, stale: false }

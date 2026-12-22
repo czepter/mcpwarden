@@ -153,6 +153,20 @@ export const userPreference = pgTable('user_preference', {
   check('user_preference_theme_ck', sql`${t.theme} in ('system','light','dark')`),
 ])
 
+/**
+ * Tool mode override of one connection (`client_key` = 'oauth:<clientId>' or 'pat:<patId>'). No row = the account default
+ * (`user_preference.tool_mode`) applies.
+ */
+export const clientToolMode = pgTable('client_tool_mode', {
+  userId: userFk(),
+  clientKey: text('client_key').notNull(),
+  toolMode: text('tool_mode').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  primaryKey({ columns: [t.userId, t.clientKey] }),
+  check('client_tool_mode_ck', sql`${t.toolMode} in ('direct','meta')`),
+])
+
 export const userInvite = pgTable('user_invite', {
   id: uuid('id').primaryKey().defaultRandom(),
   tokenHash: text('token_hash').notNull().unique(),

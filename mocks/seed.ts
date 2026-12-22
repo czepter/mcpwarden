@@ -72,18 +72,18 @@ export const SEED_INVITE_TOKENS: Record<string, string> = {
 }
 
 export const seedPats = (): PatSummary[] => [
-  { id: 'pat_1', name: 'nas-cron', deviceName: 'NAS', prefix: 'mcpw_pat_9f3c', createdAt: ago(60 * 24 * 30), lastUsedAt: ago(2), revokedAt: null, expiresAt: null, upstreamIds: null },
-  { id: 'pat_2', name: 'Laptop CLI', deviceName: 'MacBook Pro', prefix: 'mcpw_pat_a1b2', createdAt: ago(60 * 24 * 12), lastUsedAt: ago(60 * 5), revokedAt: null, expiresAt: null, upstreamIds: null },
-  { id: 'pat_3', name: 'Alt', prefix: 'mcpw_pat_77de', createdAt: ago(60 * 24 * 90), lastUsedAt: null, revokedAt: ago(60 * 24 * 60), expiresAt: null, upstreamIds: null },
+  { id: 'pat_1', name: 'nas-cron', deviceName: 'NAS', prefix: 'mcpw_pat_9f3c', createdAt: ago(60 * 24 * 30), lastUsedAt: ago(2), revokedAt: null, expiresAt: null, upstreamIds: null, toolMode: null },
+  { id: 'pat_2', name: 'Laptop CLI', deviceName: 'MacBook Pro', prefix: 'mcpw_pat_a1b2', createdAt: ago(60 * 24 * 12), lastUsedAt: ago(60 * 5), revokedAt: null, expiresAt: null, upstreamIds: null, toolMode: null },
+  { id: 'pat_3', name: 'Alt', prefix: 'mcpw_pat_77de', createdAt: ago(60 * 24 * 90), lastUsedAt: null, revokedAt: ago(60 * 24 * 60), expiresAt: null, upstreamIds: null, toolMode: null },
 ]
 
 export const seedConnections = (): ConnectionSummary[] => [
-  { clientId: 'claude-code', deviceName: 'MacBook Pro', name: 'Claude Code', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: true, grantedAt: ago(60 * 24 * 14), lastUsedAt: ago(1), active: true },
-  { clientId: 'cursor', deviceName: 'MacBook Pro', name: 'Cursor', scopes: ['mcp:tools'], redirectHost: 'anysphere.cursor-retrieval', allowlisted: true, grantedAt: ago(60 * 24 * 9), lastUsedAt: ago(3), active: true },
-  { clientId: 'claude-web', deviceName: 'Browser', name: 'Claude', scopes: ['mcp:tools', 'mcpwarden:admin'], redirectHost: 'claude.ai', allowlisted: true, grantedAt: ago(60 * 24 * 7), lastUsedAt: ago(40), active: false },
-  { clientId: 'zed', name: 'Zed', scopes: ['mcp:tools'], redirectHost: 'zed', allowlisted: true, grantedAt: ago(60 * 24 * 3), lastUsedAt: ago(70), active: false },
-  { clientId: 'agent-x', name: 'agent.example.org', scopes: ['mcp:tools'], redirectHost: 'agent.example.org', allowlisted: false, grantedAt: ago(60 * 24), lastUsedAt: ago(2), active: true },
-  { clientId: 'old', name: 'Alter Client', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: false, grantedAt: ago(60 * 24 * 40), lastUsedAt: null, active: false },
+  { clientId: 'claude-code', deviceName: 'MacBook Pro', name: 'Claude Code', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: true, grantedAt: ago(60 * 24 * 14), lastUsedAt: ago(1), active: true, toolMode: null },
+  { clientId: 'cursor', deviceName: 'MacBook Pro', name: 'Cursor', scopes: ['mcp:tools'], redirectHost: 'anysphere.cursor-retrieval', allowlisted: true, grantedAt: ago(60 * 24 * 9), lastUsedAt: ago(3), active: true, toolMode: null },
+  { clientId: 'claude-web', deviceName: 'Browser', name: 'Claude', scopes: ['mcp:tools', 'mcpwarden:admin'], redirectHost: 'claude.ai', allowlisted: true, grantedAt: ago(60 * 24 * 7), lastUsedAt: ago(40), active: false, toolMode: null },
+  { clientId: 'zed', name: 'Zed', scopes: ['mcp:tools'], redirectHost: 'zed', allowlisted: true, grantedAt: ago(60 * 24 * 3), lastUsedAt: ago(70), active: false, toolMode: null },
+  { clientId: 'agent-x', name: 'agent.example.org', scopes: ['mcp:tools'], redirectHost: 'agent.example.org', allowlisted: false, grantedAt: ago(60 * 24), lastUsedAt: ago(2), active: true, toolMode: null },
+  { clientId: 'old', name: 'Alter Client', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: false, grantedAt: ago(60 * 24 * 40), lastUsedAt: null, active: false, toolMode: null },
 ]
 
 export const seedAllowlist = (): AllowlistEntry[] => [

@@ -26,7 +26,7 @@ Changes vs. v0.3 (based on `docs/plans/review.md`):
 Changes vs. v0.2: LLM-assisted routing is now a goal (no longer a non-goal); upstreams can be created via MCP itself, secrets and OAuth go through a link into the web UI (never through the chat); upstream OAuth is therefore P0.
 Changes vs. v0.1: remote hosting in Docker, gateway as an OAuth 2.1 provider (Better Auth) for end users, user-scoped data, meta-tool mode, security model for public reachability.
 
-> **Update 2026-11-08:** the former non-goals tags, device names, "Alle testen" (UI), mcpServers JSON import, REST upstream type, meta-tool mode as per-user setting, dark mode, account self-deletion and the e-mail notifications "new client" and "weekly summary" are implemented (migrations 0011, 0012). Statements below that exclude them are superseded.
+> **Update 2026-11-08:** the former non-goals tags, device names, "Alle testen" (UI), mcpServers JSON import, REST upstream type, meta-tool mode as per-user setting (since extended: also settable per connection, i.e. per OAuth client or personal access token), dark mode, account self-deletion and the e-mail notifications "new client" and "weekly summary" are implemented (migrations 0011, 0012). Statements below that exclude them are superseded.
 
 
 ## Problem statement
@@ -265,7 +265,7 @@ The data (`last_used_at`, status, measurement records, audit write path) is avai
   - [x] **Per-user opt-out:** setting `notifyStatusMail` (table `user_preference`, default `true`, deleted with the user), `GET`/`PATCH /api/me/settings` (`{ notifyStatusMail: boolean }`, unknown fields 422). UI: switch under Settings > Notifications, visible only with `mail: true`. An opt-out consumes no throttle window.
   - P2 afterwards: email change by link and account self-deletion (clarify the conflict with the protection of the last admin beforehand).
 
-- **Intelligent routing (goal 4), meta-tool mode** per user/profile: instead of all tools only `find_tools(intent)`, `describe_tool`, `invoke_tool` (+ management tools). Two stages:
+- **Intelligent routing (goal 4), meta-tool mode** per user/profile (the account default, overridable per connection, i.e. per OAuth client or personal access token): instead of all tools only `find_tools(intent)`, `describe_tool`, `invoke_tool` (+ management tools). So the upstreams stay discoverable, the mode also offers `list_connections` (enabled upstreams visible to the connection with state and tool count) and one `<slug>_list_tools(query?, offset?, limit?)` per ready upstream (slugs have no `_`, so the names cannot collide with `<slug>__<tool>`); `find_tools` takes an optional `connection` slug. Upstream names are untrusted and are cleaned and truncated. Two stages:
   1. **Pre-filter without LLM:** full text/BM25 over tool name, description, schema, upstream description; returns the top N (default 30).
   2. **Selection by the caller's model, via MCP:** the gateway has **no LLM of its own, no API key and no third-party provider**. The selection always runs through the client's model, either
      - **a) via MCP sampling** (`sampling/createMessage`; in revision 2026-07-28 via the MRTR pattern, see P0-12) if the client supports it: the gateway sends intent + top-N candidates (name, short description, identifier) and expects a list of 1–5 identifiers as a structured response; or
