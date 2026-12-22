@@ -1,6 +1,7 @@
-import type { Capabilities, ClientPatchInput, ConnectionList, MeSettings, PatCreated, PatList, PatSummary } from '#shared/api-types'
+import type { Capabilities, ClientPatchInput, ConnectionList, ConnectionPatchInput, MeSettings, PatCreated, PatList, PatSummary, UpstreamToolNames } from '#shared/api-types'
+import { classifyToolKind } from '#shared/tool-kind'
 import { currentUser, getState, role, save, scenario, stdioReasonOverride } from '../state'
-import { body, err, json, nid, noContent, route } from '../util'
+import { body, err, json, nid, noContent, route, validKinds } from '../util'
 
 function mySettings(): MeSettings {
   const s = getState()
@@ -29,6 +30,13 @@ export const meHandlers = [
       features: { healthHistory: true, toolMode: true, callLog: false },
     }
     return json(caps)
+  }),
+  route('get', '/api/me/tool-names', () => {
+    const s = getState()
+    const items = (scenario() === 'empty' ? [] : s.upstreams)
+      .map(u => ({ upstreamId: u.id, tools: (s.tools[u.id] ?? []).filter(t => t.enabled && !t.gone).map(t => ({ name: t.name, kind: classifyToolKind(t.annotations) })).sort((a, b) => a.name.localeCompare(b.name)) }))
+      .filter(i => i.tools.length)
+    return json<UpstreamToolNames>({ items })
   }),
   route('get', '/api/me/settings', () => json<MeSettings>(mySettings())),
   route('patch', '/api/me/settings', async ({ request }) => {
@@ -91,7 +99,14 @@ export const meHandlers = [
   route('patch', '/api/me/connections/:id', async ({ params, request }) => {
     const c = getState().connections.find(x => x.clientId === params.id)
     if (!c) return err(404, 'not_found', 'Nicht gefunden.')
-    return patchClient(c, await body<ClientPatchInput>(request))
+    const b = await body<ConnectionPatchInput>(request)
+    if (b.upstreamIds && (!b.upstreamIds.length || b.upstreamIds.some(i => !getState().upstreams.some(u => u.id === i)))) return err(400, 'invalid_upstreams', 'Unbekannter Upstream.', 'upstreamIds')
+    if (b.toolKinds !== undefined && !validKinds(b.toolKinds)) return err(422, 'validation', 'Unbekannte Aktion.', 'toolKinds')
+    if (b.upstreamIds !== undefined) { c.upstreamIds = b.upstreamIds; save() }
+    if (b.toolKinds !== undefined) { c.toolKinds = b.toolKinds; save() }
+    // A body with only restrictions leaves label and tool mode alone.
+    if ((b.upstreamIds !== undefined || b.toolKinds !== undefined) && b.deviceName === undefined && b.toolMode === undefined) return noContent()
+    return patchClient(c, b)
   }),
   route('get', '/api/me/connections', () => json<ConnectionList>({ items: scenario() === 'empty' ? [] : getState().connections })),
   route('delete', '/api/me/connections/:id', ({ params }) => {

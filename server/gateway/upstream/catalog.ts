@@ -1,4 +1,5 @@
 import type { Tool } from '@modelcontextprotocol/client'
+import { classifyToolKind } from '#shared/tool-kind'
 import { CATALOG_LIMITS, CATALOG_TTL_MS, mergeTimeouts } from '../config'
 import type { Clock } from './limiter'
 import type { Pool } from './pool'
@@ -63,9 +64,9 @@ export class Catalog {
             return list
           })
           const before = this.o.onToolsChanged ? await this.o.store.toolFlags(up.userId, up.id) : null
-          const after = await this.o.store.syncTools(up.userId, up.id, tools.map(x => x.name))
-          // The upstream added or removed tools: clients refetch (tool list, counts in the meta descriptions)
-          if (before && (before.size !== after.size || [...after.keys()].some(n => !before.has(n)))) this.o.onToolsChanged!(up.userId)
+          const after = await this.o.store.syncTools(up.userId, up.id, tools.map(x => ({ name: x.name, kind: classifyToolKind(x.annotations) })))
+          // The upstream added or removed tools or changed a kind: clients refetch (tool list, counts in the meta descriptions)
+          if (before && (before.size !== after.size || [...after].some(([n, s]) => !before.has(n) || (before.get(n)!.kind ?? 'unknown') !== (s.kind ?? 'unknown')))) this.o.onToolsChanged!(up.userId)
           const fetchedAt = this.now()
           this.cache.set(k, { tools, fetchedAt, version: up.version })
           return { tools, fetchedAt, stale: false }

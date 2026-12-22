@@ -1,5 +1,9 @@
-import type { ConsentInfo } from '#shared/api-types'
-import { err, json, noContent, route } from '../util'
+import type { ConsentDeviceInput, ConsentInfo } from '#shared/api-types'
+import { getState, save, scenario } from '../state'
+import { body, err, json, noContent, route, validKinds } from '../util'
+import { huge } from './upstreams'
+
+const ownUpstreams = () => (scenario() === 'empty' ? [] : scenario() === 'huge' ? huge() : getState().upstreams)
 
 export const oauthHandlers = [
   route('get', '/api/oauth/consent-info', ({ request }) => {
@@ -18,6 +22,11 @@ export const oauthHandlers = [
       scopes: [{ name: 'mcp:tools', required: true }, { name: 'openid', required: true }, { name: 'offline_access', required: true }, ...(id === 'agent-admin' ? [{ name: 'mcpwarden:admin', required: false }] : [])],
       resource: 'https://mcp.example.test/mcp', loopback: known || loopback,
       suggestedDeviceName: 'Mac · Safari',
+      upstreams: ownUpstreams().map(u => ({ id: u.id, name: u.name, slug: u.slug, enabled: u.enabled })).sort((a, b) => a.name.localeCompare(b.name)),
+      toolMode: getState().connections.find(c => c.clientId === id)?.toolMode ?? null,
+      upstreamIds: getState().connections.find(c => c.clientId === id)?.upstreamIds ?? null,
+      toolKinds: getState().connections.find(c => c.clientId === id)?.toolKinds ?? null,
+      defaultToolMode: getState().toolMode ?? 'direct',
     }
     return json(info)
   }),
@@ -31,7 +40,23 @@ export const oauthHandlers = [
   }),
   route('post', '/api/auth/device/approve', () => json({ success: true })),
   route('post', '/api/auth/device/deny', () => json({ success: true })),
-  route('post', '/api/oauth/consent-device', () => noContent()),
+  // Client 'agent-savefail': storing the settings fails, so the page must not grant access.
+  route('post', '/api/oauth/consent-device', async ({ request }) => {
+    const b = await body<ConsentDeviceInput>(request)
+    const id = new URLSearchParams(b.oauth_query).get('client_id')
+    if (id === 'agent-savefail') return err(500, 'internal', 'Interner Fehler im Mock.')
+    const ids = b.upstreamIds
+    if (ids && (!ids.length || ids.some(i => !ownUpstreams().some(u => u.id === i)))) return err(400, 'invalid_upstreams', 'Unbekannter Upstream.', 'upstreamIds')
+    if (b.toolKinds !== undefined && !validKinds(b.toolKinds)) return err(422, 'validation', 'Unbekannte Aktion.', 'toolKinds')
+    const c = getState().connections.find(x => x.clientId === id)
+    if (c) {
+      if (b.toolKinds !== undefined) c.toolKinds = b.toolKinds
+      if (b.toolMode !== undefined) c.toolMode = b.toolMode
+      if (ids !== undefined) c.upstreamIds = ids
+      save()
+    }
+    return noContent()
+  }),
   route('post', '/api/auth/oauth2/consent', async ({ request }) => {
     const b = await request.json().catch(() => ({})) as { accept?: boolean }
     return json({ redirectURI: b.accept ? '/consent?done=granted' : '/consent?done=denied' })

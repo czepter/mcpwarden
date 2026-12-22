@@ -1,5 +1,31 @@
 {
   "common": {
+    "save": "Save",
+    "toolKinds": {
+      "legend": "Allowed actions",
+      "read": "Read",
+      "write": "Write",
+      "delete": "Delete",
+      "unknown": "Not specified",
+      "hint": "The upstream states the kind itself; it is not verified. Tools without it are listed under “Not specified”.",
+      "pick": "Choose at least one action."
+    },
+    "upstreamPicker": {
+      "legend": "Upstreams",
+      "all": "All upstreams",
+      "allHint": "Including ones added later.",
+      "selectAll": "Select all",
+      "selectNone": "None",
+      "count": "{n} of {total} selected",
+      "none": "No upstreams yet.",
+      "pick": "Choose at least one upstream.",
+      "disabled": "disabled",
+      "search": "Search upstreams and tools",
+      "selectMatches": "Select matches",
+      "deselectMatches": "Deselect matches",
+      "noMatches": "No matches.",
+      "moreTools": "+{n} more"
+    },
     "language": "Language",
     "confirm": "Confirm",
     "cancel": "Cancel",

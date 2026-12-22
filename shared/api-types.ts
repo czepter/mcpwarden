@@ -61,10 +61,25 @@ export type DeviceVerification = {
   resource?: string | string[]
 }
 
+/** What a tool does according to the hints of its upstream (not verified); `unknown` = no hint. Classification: shared/tool-kind.ts. */
+export const TOOL_KINDS = ['read', 'write', 'delete', 'unknown'] as const
+export type ToolKind = typeof TOOL_KINDS[number]
+
 /** Body of PATCH /api/me/pats/:id and /api/me/connections/:clientId (null or empty clears the label). */
 export type PatDeviceInput = { deviceName: string | null }
 /** Same PATCH routes: every field is optional. `toolMode: null` = account default. */
 export type ClientPatchInput = Partial<PatDeviceInput & { toolMode: ToolMode | null }>
+
+/** One own upstream as offered on the consent page. */
+export type ConsentUpstream = { id: string, name: string, slug: string, enabled: boolean }
+/** Body of `POST /api/oauth/consent-device`. Absent field = untouched (except `deviceName` when sent alone: absent clears it). */
+export type ConsentDeviceInput = {
+  oauth_query: string // signed query of the consent page; the client id is taken from it
+  deviceName?: string | null
+  toolMode?: ToolMode | null // null = account default
+  upstreamIds?: string[] | null // null = all upstreams (including future ones), otherwise a non-empty list of own IDs
+  toolKinds?: ToolKind[] | null // null = all kinds, otherwise a non-empty list
+}
 
 export type ConsentInfo = {
   client: {
@@ -79,7 +94,18 @@ export type ConsentInfo = {
   resource: string // BASE_URL + '/mcp'
   loopback: boolean // at least one redirect URI is loopback (additional warning)
   suggestedDeviceName?: string | null // guess from the browser's user agent ('Mac · Safari'); prefill of the optional device field
+  upstreams: ConsentUpstream[] // the user's own, sorted by name, disabled ones included
+  toolMode: ToolMode | null // current override of this connection; null = account default or new connection
+  upstreamIds: string[] | null // current restriction; null = all or new connection; may hold IDs of deleted upstreams
+  toolKinds: ToolKind[] | null // current restriction to tool kinds; null = all or new connection
+  defaultToolMode: ToolMode // account default
 }
+
+/** `GET /api/me/tool-names`: enabled, present tools of the own upstreams, names only, sorted. Upstreams without such tools are absent. */
+export type UpstreamToolNames = { items: Array<{ upstreamId: string, tools: Array<{ name: string, kind: ToolKind }> }> }
+
+/** Body of PATCH /api/me/connections/:clientId. `upstreamIds` / `toolKinds`: absent = untouched, null = all. */
+export type ConnectionPatchInput = ClientPatchInput & { upstreamIds?: string[] | null, toolKinds?: ToolKind[] | null }
 
 // PATs: plaintext only in PatCreated.token
 export type PatSummary = {
@@ -110,6 +136,8 @@ export type ConnectionSummary = {
   active: boolean // lastUsedAt at most 5 min ago; display "Aktiv"/"Inaktiv" in the frontend
   deviceName?: string | null // device label of this connection (e.g. from the user agent at consent); null/absent = unknown
   toolMode: ToolMode | null // override of the account default for this connection; null = account default
+  upstreamIds: string[] | null // null = all upstreams; a list (possibly empty = none) = only these, may hold IDs of deleted upstreams
+  toolKinds: ToolKind[] | null // null = all tool kinds; a list = only tools of these kinds
 }
 export type ConnectionList = { items: ConnectionSummary[] }
 
@@ -257,6 +285,7 @@ export type UpstreamToolItem = {
   firstSeenAt: string
   lastSeenAt: string
   annotations?: { readOnlyHint?: boolean, destructiveHint?: boolean, idempotentHint?: boolean }
+  kind?: ToolKind // stored at the last catalog sync; what a restricted connection is checked against
 }
 export type UpstreamToolList = { items: UpstreamToolItem[], fetchedAt: string | null, stale: boolean }
 
@@ -352,6 +381,7 @@ export const API_PATHS = {
   upstreams: '/api/upstreams',
   capabilities: '/api/me/capabilities',
   meSettings: '/api/me/settings',
+  toolNames: '/api/me/tool-names',
   publicConfig: '/api/public-config',
   requestPasswordReset: '/api/auth/request-password-reset',
   resetPassword: '/api/auth/reset-password',

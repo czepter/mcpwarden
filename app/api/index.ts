@@ -1,9 +1,9 @@
 import type {
   AdminUserLimitsInput, AdminSettings, AdminSettingsResult, AdminUserList, AllowlistEntry, AllowlistInput, AllowlistList,
-  AuditList, AuthSession, DeviceVerification, Capabilities, PublicConfig, MeSettings, ConnectionList, ConsentInfo, Dashboard, DcrMode, DcrPolicy, InviteInfo, InviteCreated,
+  AuditList, AuthSession, DeviceVerification, Capabilities, PublicConfig, MeSettings, ConnectionList, ConnectionPatchInput, ConsentDeviceInput, ConsentInfo, Dashboard, DcrMode, DcrPolicy, InviteInfo, InviteCreated,
   InviteList, LinkInfo, LinkTestResult, OAuthClientAdminList, PatCreateInput, PatCreated, PatList, SecretInput, SecretResult,
   AdminStats, HealthHistory, UpstreamStats, StatsSummary, StatsWindow, StdioDraft, UpstreamAuthProbe, UpstreamOAuthStart, UpstreamTestResult, UpstreamToolList, UpstreamDetail, UpstreamInput, UpstreamList, UpstreamPatch, UpstreamToolItem, AdminUser,
-  UpstreamImportInput, UpstreamImportResult, UpstreamTagList, ToolMode,
+  UpstreamImportInput, UpstreamImportResult, UpstreamTagList, ToolMode, UpstreamToolNames,
 } from '#shared/api-types'
 import { API_PATHS } from '#shared/api-types'
 import { ApiError, del, get, http, patch, post, put } from './http'
@@ -30,7 +30,7 @@ export const publicApi = { config: () => http<PublicConfig>('GET', API_PATHS.pub
 export const oauthApi = {
   consentInfo: (query: string) => get<ConsentInfo>(`/api/oauth/consent-info${query}`),
   // Better Auth oauth2.consent (verified against the real backend by tests/smoke and tests/integration/oauth); the server grants only the chosen scopes.
-  consentDevice: (deviceName: string | null, query: string) => post<unknown>('/api/oauth/consent-device', { deviceName, oauth_query: query.replace(/^\?/, '') }),
+  consentDevice: (input: Omit<ConsentDeviceInput, 'oauth_query'>, query: string) => post<unknown>('/api/oauth/consent-device', { ...input, oauth_query: query.replace(/^\?/, '') }),
   consent: (accept: boolean, scope: string[], query: string) =>
     post<{ redirectURI?: string, url?: string }>('/api/auth/oauth2/consent', { accept, scope: scope.join(' '), oauth_query: query.replace(/^\?/, '') }),
 }
@@ -60,6 +60,7 @@ export const meApi = {
   patchSettings: (b: Partial<MeSettings>) => patch<MeSettings>(API_PATHS.meSettings, b),
   /** Self-deletion; wrong password is a 403 (not 401), so the session handler does not fire. */
   deleteAccount: (b: { password: string, confirmEmail: string }) => http<undefined>('DELETE', '/api/me', { body: b }).then(() => undefined),
+  toolNames: () => get<UpstreamToolNames>(API_PATHS.toolNames),
   pats: () => get<PatList>(API_PATHS.pats),
   createPat: (b: PatCreateInput) => post<PatCreated>(API_PATHS.pats, b),
   revokePat: (id: string) => del(`${API_PATHS.pats}/${enc(id)}`),
@@ -68,6 +69,7 @@ export const meApi = {
   connections: () => get<ConnectionList>(API_PATHS.connections),
   revokeConnection: (clientId: string) => del(`${API_PATHS.connections}/${enc(clientId)}`),
   renameConnection: (clientId: string, deviceName: string | null) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, { deviceName }),
+  setConnectionAccess: (clientId: string, b: Pick<ConnectionPatchInput, 'upstreamIds' | 'toolKinds'>) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, b),
   setConnectionToolMode: (clientId: string, toolMode: ToolMode | null) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, { toolMode }),
 }
 

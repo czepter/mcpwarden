@@ -1,4 +1,5 @@
-import type { CallOutcome, DcrMode, StdioReason, UpstreamStatus, UpstreamSetup, UpstreamType } from '#shared/api-types'
+import type { CallOutcome, DcrMode, StdioReason, UpstreamStatus, UpstreamSetup, UpstreamType, ToolKind } from '#shared/api-types'
+import { classifyToolKind } from '#shared/tool-kind'
 import { t } from '~/lib/i18n'
 
 // Unknown enum values show the raw value (fallback). Keys are looked up lazily so labels follow the active locale.
@@ -22,10 +23,8 @@ export const roleLabel = (v: string) => pick('role', ['admin', 'user'], v)
 
 export const stdioReasonLabel = (v: StdioReason | string) => pick('stdioReason', ['instance_disabled', 'not_granted', 'no_capabilities', 'supervisor_unreachable', 'image_slim'], v)
 
-export function toolKind(a?: { readOnlyHint?: boolean, destructiveHint?: boolean }): string {
-  const k = !a ? 'unknown' : a.destructiveHint ? 'delete' : a.readOnlyHint ? 'read' : a.readOnlyHint === false ? 'write' : 'unknown'
-  return t(`common.toolKind.${k}`)
-}
+export const kindLabel = (k: ToolKind) => t(`common.toolKind.${k}`)
+export const toolKind = (a?: { readOnlyHint?: boolean, destructiveHint?: boolean }) => kindLabel(classifyToolKind(a))
 
 export const auditActionLabel = (v: string) => v
 export const inviteStatusLabel = (v: string) => pick('inviteStatus', ['open', 'used', 'expired', 'revoked'], v)

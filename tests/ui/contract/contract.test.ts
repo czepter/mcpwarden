@@ -15,7 +15,7 @@ beforeEach(() => { resetState(); getState().signedIn = true })
 async function call(path: string, init?: RequestInit) { return fetch(`${BASE}${path}`, init) }
 
 describe('Mock responses pass the contract schemas', () => {
-  for (const [name, path, key] of [['upstreams', '/api/upstreams', 'upstreamList'], ['pats', '/api/me/pats', 'pats'], ['connections', '/api/me/connections', 'connections'], ['capabilities', '/api/me/capabilities', 'capabilities'], ['dashboard', '/api/dashboard', 'dashboard'], ['audit', '/api/audit', 'audit']] as const) {
+  for (const [name, path, key] of [['upstreams', '/api/upstreams', 'upstreamList'], ['pats', '/api/me/pats', 'pats'], ['tool names', '/api/me/tool-names', 'toolNames'], ['connections', '/api/me/connections', 'connections'], ['capabilities', '/api/me/capabilities', 'capabilities'], ['dashboard', '/api/dashboard', 'dashboard'], ['audit', '/api/audit', 'audit']] as const) {
     it(name, async () => { const r = await call(path); expect(r.status).toBe(200); schemas[key].parse(await r.json()) })
   }
   it('Error shape is ApiErrorBody', async () => {

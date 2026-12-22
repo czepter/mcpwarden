@@ -1,20 +1,24 @@
 import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
 import { eq } from 'drizzle-orm'
 import type { ConsentInfo } from '#shared/api-types'
+import { clientKey } from '../../auth/auth-context'
+import { getConnectionAccess } from '../../auth/connection-access'
 import { guessDeviceName } from '../../auth/device-name'
 import { buildConsentInfo } from '../../auth/consent'
 import { listAllowlist } from '../../auth/dcr-store'
 import { parseScopeString } from '../../auth/scopes'
 import { getDb } from '../../db'
 import { oauthClient } from '../../db/schema/auth'
+import { upstream } from '../../db/schema/gateway'
 import { oauthClientMeta } from '../../db/schema/mcp'
+import { GatewayRepo } from '../../gateway/upstream/repo'
 import { apiError, noStore } from '../../utils/api'
 import { getConfig } from '../../utils/config'
 import { requireUser } from '../../utils/session'
 
 // Data for the consent page (frontend). Query = the signed query appended by the plugin, unchanged.
 export default defineEventHandler(async (event): Promise<ConsentInfo> => {
-  await requireUser(event)
+  const { user } = await requireUser(event)
   noStore(event)
   const cfg = getConfig()
   const raw = getRequestURL(event).search.slice(1)
@@ -39,5 +43,17 @@ export default defineEventHandler(async (event): Promise<ConsentInfo> => {
     allowlist: await listAllowlist(db),
     baseUrl: cfg.baseUrl,
   })
-  return { ...info, suggestedDeviceName: guessDeviceName(getRequestHeader(event, 'user-agent')) } satisfies ConsentInfo
+  const repo = new GatewayRepo(db)
+  const [upstreams, modes, defaultToolMode, access] = await Promise.all([
+    // Disabled upstreams are included (flagged): a selection made now also covers them once they are enabled again.
+    db.select({ id: upstream.id, name: upstream.name, slug: upstream.slug, enabled: upstream.enabled }).from(upstream).where(eq(upstream.userId, user.id)),
+    repo.listClientToolModes(user.id),
+    repo.getToolMode(user.id),
+    getConnectionAccess(db, user.id, clientId),
+  ])
+  return {
+    ...info, suggestedDeviceName: guessDeviceName(getRequestHeader(event, 'user-agent')),
+    upstreams: upstreams.sort((a, b) => a.name.localeCompare(b.name)),
+    toolMode: modes.get(clientKey('oauth', clientId)) ?? null, ...access, defaultToolMode,
+  } satisfies ConsentInfo
 })

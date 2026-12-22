@@ -1,5 +1,6 @@
 import { HttpResponse, delay, http } from 'msw'
 import type { HttpResponseResolver, PathParams } from 'msw'
+import { TOOL_KINDS } from '#shared/api-types'
 import { getState, role, scenario } from './state'
 
 export type Domain = 'auth' | 'oauth' | 'me' | 'admin-oauth' | 'upstreams' | 'admin' | 'audit' | 'dashboard' | 'stats' | 'links'
@@ -30,3 +31,4 @@ export const json = <T>(body: T, status = 200) => HttpResponse.json(body as neve
 export const noContent = () => new HttpResponse(null, { status: 204 })
 export const body = async <T>(r: Request) => (await r.json().catch(() => ({}))) as T
 export const nid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 8)}`
+export const validKinds = (v: unknown) => v === null || (Array.isArray(v) && v.length > 0 && v.every(k => (TOOL_KINDS as readonly unknown[]).includes(k)))

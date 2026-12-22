@@ -8,7 +8,7 @@ export type FakeState = {
   aborted: number // connections closed before the response
   mode: 'ok' | 'hang' | 'status500' | 'hang-http' | 'retry429'
   slowMs: number
-  extraTools: Array<{ name: string, description?: string }>
+  extraTools: Array<{ name: string, description?: string, annotations?: { readOnlyHint?: boolean, destructiveHint?: boolean } }>
   requests: Array<{ method: string, headers: Record<string, string | string[] | undefined> }>
 }
 export const newState = (): FakeState => ({ calls: {}, cancelled: 0, aborted: 0, mode: 'ok', slowMs: 0, extraTools: [], requests: [] })
@@ -39,7 +39,7 @@ export function buildFakeServer(state: FakeState, extra: { toolNames?: string[] 
   s.registerTool('create_order', { description: 'Non-idempotent', inputSchema: z.object({}) },
     async (_a, ctx) => { count('create_order'); await gate(ctx.mcpReq.signal); return { content: [{ type: 'text', text: `order-${state.calls.create_order}` }] } })
   for (const t of [...state.extraTools, ...(extra.toolNames ?? []).map(name => ({ name }))]) {
-    s.registerTool(t.name, { description: t.description ?? t.name }, async () => { count(t.name); return { content: [{ type: 'text', text: t.name }] } })
+    s.registerTool(t.name, { description: t.description ?? t.name, ...('annotations' in t ? { annotations: t.annotations } : {}) }, async () => { count(t.name); return { content: [{ type: 'text', text: t.name }] } })
   }
   return s
 }

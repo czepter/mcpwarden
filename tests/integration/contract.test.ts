@@ -93,6 +93,8 @@ describe('Nutzerrouten', () => {
     expectContract('upstream tools', await user.request(`/api/upstreams/${up.id}/tools`), schemas.tools)
     const list = expectContract('upstream list', await user.request('/api/upstreams'), schemas.upstreamList)
     expect(list.items.map(i => i.slug)).toEqual(['fake'])
+    const names = expectContract('tool names', await user.request('/api/me/tool-names'), schemas.toolNames)
+    expect(names.items.map(i => i.upstreamId)).toEqual([up.id])
     // PATCH returns the detail shape again; tool toggle returns the tool shape
     expectContract('upstream patch', await user.request(`/api/upstreams/${up.id}`, { method: 'PATCH', body: { name: 'Fake 2' } }), schemas.upstreamDetail)
     expectContract('tool schalten', await user.request(`/api/upstreams/${up.id}/tools/echo`, { method: 'PUT', body: { enabled: true } }), schemas.tools.shape.items.element)
@@ -183,5 +185,6 @@ describe('Fehlerformen', () => {
   it('401 without a session', async () => {
     expect((await api(srv.url).request('/api/upstreams')).status).toBe(401)
     expect((await api(srv.url).request('/api/me/capabilities')).status).toBe(401)
+    expect((await api(srv.url).request('/api/me/tool-names')).status).toBe(401)
   })
 })

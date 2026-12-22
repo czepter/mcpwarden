@@ -13,12 +13,11 @@ import RelativeTime from '~/components/common/RelativeTime.vue'
 import PageHeader from '~/components/shell/PageHeader.vue'
 import DeviceNameDialog from '~/components/common/DeviceNameDialog.vue'
 import ToolModeSelect from '~/components/common/ToolModeSelect.vue'
+import UpstreamPicker from '~/components/common/UpstreamPicker.vue'
 import { Button } from '~/components/ui/button'
 import { Pencil } from '@lucide/vue'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '~/components/ui/dialog'
-import { Checkbox } from '~/components/ui/checkbox'
 import { Input } from '~/components/ui/input'
-import { Label } from '~/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table'
 import { useZodForm } from '~/lib/useZodForm'
@@ -37,18 +36,16 @@ const deviceName = ref('')
 const ups = useApi('upstreams', upstreamApi.list)
 const EXPIRY = computed<Array<[string, string]>>(() => [['30', t('settings.tokens.expiry30')], ['90', t('settings.tokens.expiry90')], ['365', t('settings.tokens.expiry365')], ['never', t('settings.tokens.expiryNever')]])
 const expiry = ref('90')
-const allUpstreams = ref(true)
-const picked = ref<string[]>([])
+const picked = ref<string[] | null>(null) // null = all upstreams
 const scopeError = ref('')
-function toggle(id: string, on: boolean | 'indeterminate') { picked.value = on === true ? [...new Set([...picked.value, id])] : picked.value.filter(x => x !== id) }
-watch(dialog, (o) => { if (o) { deviceName.value = ''; expiry.value = '90'; allUpstreams.value = true; picked.value = []; scopeError.value = '' } })
+watch(dialog, (o) => { if (o) { deviceName.value = ''; expiry.value = '90'; picked.value = null; scopeError.value = '' } })
 const { form, formError, busy, submit } = useZodForm(patSchema, { name: '' })
 const [name] = form.defineField('name')
 const full = computed(() => (data.value ? data.value.limit.active >= data.value.limit.max : false))
 const onCreate = submit(async (v) => {
-  if (!allUpstreams.value && !picked.value.length) { scopeError.value = t('settings.tokens.pickUpstream'); return }
+  if (picked.value?.length === 0 && ups.data.value?.items.length) { scopeError.value = t('common.upstreamPicker.pick'); return }
   scopeError.value = ''
-  const p = await meApi.createPat({ name: v.name, expiresInDays: expiry.value === 'never' ? null : Number(expiry.value), upstreamIds: allUpstreams.value ? null : picked.value, deviceName: deviceName.value.trim() || null })
+  const p = await meApi.createPat({ name: v.name, expiresInDays: expiry.value === 'never' ? null : Number(expiry.value), upstreamIds: picked.value?.length ? picked.value : null, deviceName: deviceName.value.trim() || null })
   created.value = { name: p.name, token: p.token }
   dialog.value = false; form.resetForm(); await refresh()
 }, ['name'])
@@ -86,7 +83,7 @@ async function doRevoke() {
     </Table>
   </DataSection>
   <Dialog v-model:open="dialog">
-    <DialogContent>
+    <DialogContent class="max-h-[calc(100dvh-2rem)] overflow-y-auto">
       <form class="flex flex-col gap-4" novalidate @submit.prevent="onCreate">
         <DialogHeader><DialogTitle>{{ $t('settings.tokens.dialogTitle') }}</DialogTitle><DialogDescription>{{ $t('settings.tokens.dialogDesc') }}</DialogDescription></DialogHeader>
         <p v-if="formError" role="alert" class="text-sm text-destructive">{{ formError }}</p>
@@ -104,17 +101,7 @@ async function doRevoke() {
             </Select>
           </template>
         </FormRow>
-        <fieldset class="flex flex-col gap-2">
-          <legend class="mb-1 text-sm font-medium">{{ $t('settings.tokens.fieldAccess') }}</legend>
-          <div class="flex items-center gap-2"><Checkbox id="pat-all" :model-value="allUpstreams" @update:model-value="(v) => (allUpstreams = v === true)" /><Label for="pat-all" class="font-normal">{{ $t('settings.tokens.allUpstreams') }}</Label></div>
-          <template v-if="!allUpstreams">
-            <p v-if="!ups.data.value?.items.length" class="text-[13px] text-muted-foreground">{{ $t('settings.tokens.noUpstreams') }}</p>
-            <div v-for="u in ups.data.value?.items ?? []" :key="u.id" class="flex items-center gap-2 pl-6">
-              <Checkbox :id="`pat-up-${u.id}`" :model-value="picked.includes(u.id)" @update:model-value="(v) => toggle(u.id, v)" /><Label :for="`pat-up-${u.id}`" class="font-normal">{{ u.name }}</Label>
-            </div>
-            <p v-if="scopeError" role="alert" class="text-sm text-destructive">{{ scopeError }}</p>
-          </template>
-        </fieldset>
+        <UpstreamPicker v-model="picked" :upstreams="ups.data.value?.items ?? []" :legend="$t('settings.tokens.fieldAccess')" id-prefix="pat-up" :error="scopeError" />
         <DialogFooter><Button type="button" variant="outline" @click="dialog = false">{{ $t('settings.tokens.cancel') }}</Button><LoadingButton :busy="busy">{{ $t('settings.tokens.submit') }}</LoadingButton></DialogFooter>
       </form>
     </DialogContent>

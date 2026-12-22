@@ -24,6 +24,7 @@ import { auth as sdkAuth, discoverOAuthServerInfo } from '@modelcontextprotocol/
 import { LimitReached, SlugTaken, type NewUpstream } from './upstream/repo'
 import type { Runtime } from './runtime'
 import { getMasterKey } from '../utils/master-key'
+import { toToolKind } from '#shared/tool-kind'
 import { notifyToolsChanged, closeUserStreams } from '../mcp/notify'
 import { clientKey } from '../auth/auth-context'
 import { UUID_RE } from '../auth/dcr-store'
@@ -445,7 +446,7 @@ export async function listUpstreamTools(rt: Runtime, who: Who, id: string): Prom
       const t = r.gone ? undefined : meta.get(r.name)
       const a = t?.annotations
       return {
-        name: r.name, title: t?.title ?? null, description: t?.description ?? null, enabled: r.enabled, gone: r.gone,
+        name: r.name, title: t?.title ?? null, description: t?.description ?? null, enabled: r.enabled, gone: r.gone, kind: toToolKind(r.kind),
         firstSeenAt: r.firstSeenAt.toISOString(), lastSeenAt: r.lastSeenAt.toISOString(),
         ...(a ? { annotations: { readOnlyHint: a.readOnlyHint, destructiveHint: a.destructiveHint, idempotentHint: a.idempotentHint } } : {}),
       }
@@ -464,7 +465,7 @@ export async function setToolEnabled(rt: Runtime, who: Who, id: string, name: st
   await rec(rt, who, enabled ? 'tool.enable' : 'tool.disable', 'tool', id, `${cur.slug}__${name}`)
   const t = rt.gw.catalog.cached((await rt.repo.getUpstream(who.id, id))!)?.tools.find(x => x.name === name)
   return {
-    name: row.name, title: t?.title ?? null, description: t?.description ?? null, enabled: row.enabled, gone: row.gone,
+    name: row.name, title: t?.title ?? null, description: t?.description ?? null, enabled: row.enabled, gone: row.gone, kind: toToolKind(row.kind),
     firstSeenAt: row.firstSeenAt.toISOString(), lastSeenAt: row.lastSeenAt.toISOString(),
   }
 }
