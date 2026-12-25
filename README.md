@@ -32,7 +32,7 @@ Changing the schema: `pnpm db:schema` (regenerate the Better Auth schema), `pnpm
 
 Tests: `pnpm build && pnpm test` (unit and integration against PGlite, the built artifact runs as a child process). `pnpm test:pg` additionally starts a Postgres container (`TEST_PG_PORT` overrides port 54329) and runs the same tests with `TEST_BACKEND=postgres`.
 
-Image: the `image` workflow (Actions > image > Run workflow) builds `full` and/or `slim` for amd64 and arm64 (native runners, shared layers) and pushes to `ghcr.io/<owner>/mcpwarden` (`<tag>`, `sha-<short>`, optional `latest`; slim tags carry a `-slim` suffix). It runs only when triggered by hand.
+Image: the `image` workflow builds `full` and `slim` for amd64 and arm64 (native runners, shared layers) and pushes to `ghcr.io/<owner>/mcpwarden` (`<version>`, `sha-<short>`, and `latest` unless the release is a pre-release; slim tags carry a `-slim` suffix). `<version>` is the release tag without a leading `v`. It runs only when a release is published and its commit is in `main`.
 
 Coolify: `deploy/coolify.compose.yaml` (full) and `deploy/coolify.slim.compose.yaml` (slim: no stdio, no capabilities) use Coolify's magic variables for the domain, `BASE_URL`, `BETTER_AUTH_SECRET` and `MASTER_KEY`. Set the domain of the `mcpwarden` service in Coolify, pin a version with `MCPWARDEN_TAG` (slim tags end in `-slim`), and back up the generated `SERVICE_HEX_64_MASTERKEY` value (it is the `MASTER_KEY`; losing it makes stored upstream credentials unreadable). The GHCR package must be public or Coolify needs a registry login.
 
