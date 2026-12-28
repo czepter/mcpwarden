@@ -13,6 +13,7 @@ export type AuthContext = {
   resource: string // BASE_URL + '/mcp'
   upstreamIds?: string[] // restriction of the PAT or OAuth connection to these upstreams; absent = all, empty = none
   toolKinds?: string[] // restriction of the OAuth connection to tools of these kinds (ToolKind); absent = all, empty = none
+  allowedTools?: Record<string, string[]> // per-upstream tool allowlist (upstreamId -> tool names); absent = all, absent key = all tools of that upstream, empty = none
 }
 
 /** Stable identity of a connection (OAuth client or PAT), independent of single access tokens: key of the per-connection settings. */

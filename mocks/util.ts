@@ -32,3 +32,16 @@ export const noContent = () => new HttpResponse(null, { status: 204 })
 export const body = async <T>(r: Request) => (await r.json().catch(() => ({}))) as T
 export const nid = (p: string) => `${p}_${Math.random().toString(36).slice(2, 8)}`
 export const validKinds = (v: unknown) => v === null || (Array.isArray(v) && v.length > 0 && v.every(k => (TOOL_KINDS as readonly unknown[]).includes(k)))
+export function normalizeAllowedTools(v: unknown, ownIds: Set<string>): { ok: true, value: Record<string, string[]> | null } | { ok: false, status: number, code: string } {
+  if (v === null) return { ok: true, value: null }
+  if (typeof v !== 'object' || Array.isArray(v)) return { ok: false, status: 422, code: 'validation' }
+  const entries = Object.entries(v as Record<string, unknown>)
+  if (!entries.length) return { ok: true, value: null }
+  const out: Record<string, string[]> = {}
+  for (const [id, list] of entries) {
+    if (!ownIds.has(id)) return { ok: false, status: 400, code: 'invalid_upstreams' }
+    if (!Array.isArray(list) || list.some(t => typeof t !== 'string' || !t.length || t.length > 256)) return { ok: false, status: 422, code: 'validation' }
+    out[id] = [...new Set(list as string[])].sort((a, b) => a.localeCompare(b))
+  }
+  return { ok: true, value: out }
+}

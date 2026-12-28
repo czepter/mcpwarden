@@ -79,6 +79,7 @@ export type ConsentDeviceInput = {
   toolMode?: ToolMode | null // null = account default
   upstreamIds?: string[] | null // null = all upstreams (including future ones), otherwise a non-empty list of own IDs
   toolKinds?: ToolKind[] | null // null = all kinds, otherwise a non-empty list
+  allowedTools?: Record<string, string[]> | null // null = all tools per upstream; key = upstream ID, value = allowed tool names (empty = none)
 }
 
 export type ConsentInfo = {
@@ -98,14 +99,15 @@ export type ConsentInfo = {
   toolMode: ToolMode | null // current override of this connection; null = account default or new connection
   upstreamIds: string[] | null // current restriction; null = all or new connection; may hold IDs of deleted upstreams
   toolKinds: ToolKind[] | null // current restriction to tool kinds; null = all or new connection
+  allowedTools: Record<string, string[]> | null // per-upstream tool allowlist; null = all tools or new connection; may hold IDs of deleted upstreams
   defaultToolMode: ToolMode // account default
 }
 
 /** `GET /api/me/tool-names`: enabled, present tools of the own upstreams, names only, sorted. Upstreams without such tools are absent. */
 export type UpstreamToolNames = { items: Array<{ upstreamId: string, tools: Array<{ name: string, kind: ToolKind }> }> }
 
-/** Body of PATCH /api/me/connections/:clientId. `upstreamIds` / `toolKinds`: absent = untouched, null = all. */
-export type ConnectionPatchInput = ClientPatchInput & { upstreamIds?: string[] | null, toolKinds?: ToolKind[] | null }
+/** Body of PATCH /api/me/connections/:clientId. `upstreamIds` / `toolKinds` / `allowedTools`: absent = untouched, null = all. */
+export type ConnectionPatchInput = ClientPatchInput & { upstreamIds?: string[] | null, toolKinds?: ToolKind[] | null, allowedTools?: Record<string, string[]> | null }
 
 // PATs: plaintext only in PatCreated.token
 export type PatSummary = {
@@ -138,6 +140,7 @@ export type ConnectionSummary = {
   toolMode: ToolMode | null // override of the account default for this connection; null = account default
   upstreamIds: string[] | null // null = all upstreams; a list (possibly empty = none) = only these, may hold IDs of deleted upstreams
   toolKinds: ToolKind[] | null // null = all tool kinds; a list = only tools of these kinds
+  allowedTools: Record<string, string[]> | null // null = all tools per upstream; key = upstream ID -> allowed tool names, may hold IDs of deleted upstreams
 }
 export type ConnectionList = { items: ConnectionSummary[] }
 

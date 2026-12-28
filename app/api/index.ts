@@ -69,7 +69,7 @@ export const meApi = {
   connections: () => get<ConnectionList>(API_PATHS.connections),
   revokeConnection: (clientId: string) => del(`${API_PATHS.connections}/${enc(clientId)}`),
   renameConnection: (clientId: string, deviceName: string | null) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, { deviceName }),
-  setConnectionAccess: (clientId: string, b: Pick<ConnectionPatchInput, 'upstreamIds' | 'toolKinds'>) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, b),
+  setConnectionAccess: (clientId: string, b: Pick<ConnectionPatchInput, 'upstreamIds' | 'toolKinds' | 'allowedTools'>) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, b),
   setConnectionToolMode: (clientId: string, toolMode: ToolMode | null) => patch<unknown>(`${API_PATHS.connections}/${enc(clientId)}`, { toolMode }),
 }
 

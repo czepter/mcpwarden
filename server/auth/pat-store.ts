@@ -105,6 +105,7 @@ export async function listConnections(db: Db, userId: string, now: Date): Promis
         toolMode: modes.get(clientKey('oauth', client.clientId)) ?? null,
         upstreamIds: accessBy.get(client.clientId)?.upstreamIds ?? null,
         toolKinds: accessBy.get(client.clientId)?.toolKinds?.map(toToolKind) ?? null,
+        allowedTools: accessBy.get(client.clientId)?.allowedTools ?? null,
       } satisfies ConnectionSummary
     })
     .sort((a, b) => b.grantedAt.localeCompare(a.grantedAt))

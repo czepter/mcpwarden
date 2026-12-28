@@ -47,6 +47,15 @@ const upstreamIds = ref<string[] | null>(null) // null = all
 const upstreamError = ref('')
 const toolKinds = ref<ToolKind[] | null>(null) // null = all
 const kindError = ref('')
+const allowedTools = ref<Record<string, string[]> | null>(null) // null = all tools per upstream
+function pruneAllowedTools(raw: Record<string, string[]> | null, ids: string[] | null, ups: Array<{ id: string }>): Record<string, string[]> | null {
+  if (!raw) return null
+  const own = new Set(ups.map(u => u.id))
+  const active = ids ? new Set(ids) : own
+  const out: Record<string, string[]> = {}
+  for (const [id, list] of Object.entries(raw)) if (own.has(id) && active.has(id)) out[id] = [...list]
+  return Object.keys(out).length ? out : null
+}
 // Prefill from an existing connection. IDs of deleted upstreams are dropped; a restriction that becomes empty stays one (never "all").
 watch(info, (i) => {
   if (!i) return
@@ -54,6 +63,7 @@ watch(info, (i) => {
   toolMode.value = i.toolMode ?? ''
   upstreamIds.value = i.upstreamIds?.filter(id => i.upstreams.some(u => u.id === id)) ?? null
   toolKinds.value = i.toolKinds
+  allowedTools.value = pruneAllowedTools(i.allowedTools, upstreamIds.value, i.upstreams)
 }, { immediate: true })
 watch(upstreamIds, () => { upstreamError.value = '' })
 watch(toolKinds, () => { kindError.value = '' })
@@ -72,7 +82,14 @@ async function decide(accept: boolean) {
     if (accept) {
       // Fail closed: access is only granted once the chosen restrictions are stored. Without any upstream to choose from, an existing restriction stays untouched.
       try {
-        await oauthApi.consentDevice({ deviceName: deviceName.value.trim() || null, toolMode: toolMode.value || null, toolKinds: toolKinds.value, ...(!hasUpstreams && upstreamIds.value ? {} : { upstreamIds: upstreamIds.value }) }, query.value)
+        const cleanedTools = pruneAllowedTools(allowedTools.value, upstreamIds.value, info.value?.upstreams ?? [])
+        await oauthApi.consentDevice({
+          deviceName: deviceName.value.trim() || null,
+          toolMode: toolMode.value || null,
+          toolKinds: toolKinds.value,
+          ...(!hasUpstreams && upstreamIds.value ? {} : { upstreamIds: upstreamIds.value }),
+          ...(!hasUpstreams && info.value?.allowedTools ? {} : { allowedTools: cleanedTools }),
+        }, query.value)
       } catch (e) {
         failure.value = `${t('auth.consent.saveFailed')}${e instanceof ApiError ? ` (${e.message})` : ''}`
         return
@@ -143,8 +160,8 @@ async function decide(accept: boolean) {
           <span><span class="block text-sm font-medium">{{ modeLabel(m) }}</span><span class="block text-xs text-muted-foreground">{{ modeDesc(m) }}</span></span>
         </label>
       </fieldset>
-      <ToolKindPicker v-model="toolKinds" :upstreams="info.upstreams" :upstream-ids="upstreamIds" id-prefix="consent-kind" :error="kindError" />
-      <UpstreamPicker v-model="upstreamIds" :kinds="toolKinds" :upstreams="info.upstreams" :legend="$t('common.upstreamPicker.legend')" id-prefix="consent-up" :error="upstreamError" />
+      <ToolKindPicker v-model="toolKinds" :upstreams="info.upstreams" :upstream-ids="upstreamIds" :allowed-tools="allowedTools" id-prefix="consent-kind" :error="kindError" />
+      <UpstreamPicker v-model="upstreamIds" v-model:allowed-tools="allowedTools" :kinds="toolKinds" :upstreams="info.upstreams" :legend="$t('common.upstreamPicker.legend')" id-prefix="consent-up" :error="upstreamError" tools-editable />
       <div class="flex flex-col gap-1.5">
         <label for="consent-device" class="text-sm font-medium">{{ $t('auth.consent.deviceLabel') }}</label>
         <input id="consent-device" v-model="deviceName" type="text" maxlength="64" autocomplete="off" class="h-11 rounded-md border bg-card px-3 text-sm" data-testid="consent-device">

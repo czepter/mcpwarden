@@ -2,7 +2,7 @@ import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
 import { eq } from 'drizzle-orm'
 import type { ConsentDeviceInput } from '#shared/api-types'
 import { clientKey } from '../../auth/auth-context'
-import { readOwnUpstreamIds, readToolKinds, setConnectionAccess } from '../../auth/connection-access'
+import { readAllowedTools, readOwnUpstreamIds, readToolKinds, setConnectionAccess } from '../../auth/connection-access'
 import { sanitizeDeviceName, setConnectionDevice } from '../../auth/device-name'
 import { readToolMode } from '../../auth/tool-mode'
 import { getDb } from '../../db'
@@ -30,13 +30,14 @@ export default defineEventHandler(async (event) => {
   if (!client) throw apiError(404, 'client_not_found', 'client not found')
   const upstreamIds = body.upstreamIds === undefined ? undefined : await readOwnUpstreamIds(db, user.id, body.upstreamIds)
   const toolKinds = body.toolKinds === undefined ? undefined : readToolKinds(body.toolKinds)
-  const accessSent = toolMode !== undefined || upstreamIds !== undefined || toolKinds !== undefined
+  const allowedTools = body.allowedTools === undefined ? undefined : await readAllowedTools(db, user.id, body.allowedTools)
+  const accessSent = toolMode !== undefined || upstreamIds !== undefined || toolKinds !== undefined || allowedTools !== undefined
   // All or nothing: the page only grants access after a success, so no half-saved settings.
   await db.transaction(async (tx) => {
     // A body without the access settings keeps the old contract: the label is set or cleared.
     if (body.deviceName !== undefined || !accessSent) await setConnectionDevice(tx, user.id, clientId, name)
     if (toolMode !== undefined) await new GatewayRepo(tx).setClientToolMode(user.id, clientKey('oauth', clientId), toolMode)
-    await setConnectionAccess(tx, user.id, clientId, { upstreamIds, toolKinds })
+    await setConnectionAccess(tx, user.id, clientId, { upstreamIds, toolKinds, allowedTools })
   })
   if (accessSent) notifyToolsChanged(user.id)
   return noContent(event)

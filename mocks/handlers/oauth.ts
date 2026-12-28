@@ -1,6 +1,6 @@
 import type { ConsentDeviceInput, ConsentInfo } from '#shared/api-types'
 import { getState, save, scenario } from '../state'
-import { body, err, json, noContent, route, validKinds } from '../util'
+import { body, err, json, noContent, normalizeAllowedTools, route, validKinds } from '../util'
 import { huge } from './upstreams'
 
 const ownUpstreams = () => (scenario() === 'empty' ? [] : scenario() === 'huge' ? huge() : getState().upstreams)
@@ -26,6 +26,7 @@ export const oauthHandlers = [
       toolMode: getState().connections.find(c => c.clientId === id)?.toolMode ?? null,
       upstreamIds: getState().connections.find(c => c.clientId === id)?.upstreamIds ?? null,
       toolKinds: getState().connections.find(c => c.clientId === id)?.toolKinds ?? null,
+      allowedTools: getState().connections.find(c => c.clientId === id)?.allowedTools ?? null,
       defaultToolMode: getState().toolMode ?? 'direct',
     }
     return json(info)
@@ -48,11 +49,18 @@ export const oauthHandlers = [
     const ids = b.upstreamIds
     if (ids && (!ids.length || ids.some(i => !ownUpstreams().some(u => u.id === i)))) return err(400, 'invalid_upstreams', 'Unbekannter Upstream.', 'upstreamIds')
     if (b.toolKinds !== undefined && !validKinds(b.toolKinds)) return err(422, 'validation', 'Unbekannte Aktion.', 'toolKinds')
+    let allowedTools: Record<string, string[]> | null | undefined
+    if (b.allowedTools !== undefined) {
+      const checked = normalizeAllowedTools(b.allowedTools, new Set(ownUpstreams().map(u => u.id)))
+      if (!checked.ok) return err(checked.status, checked.code, 'Ungültige Tool-Auswahl.', 'allowedTools')
+      allowedTools = checked.value
+    }
     const c = getState().connections.find(x => x.clientId === id)
     if (c) {
       if (b.toolKinds !== undefined) c.toolKinds = b.toolKinds
       if (b.toolMode !== undefined) c.toolMode = b.toolMode
       if (ids !== undefined) c.upstreamIds = ids
+      if (allowedTools !== undefined) c.allowedTools = allowedTools
       save()
     }
     return noContent()

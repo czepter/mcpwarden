@@ -5,14 +5,17 @@ import { Checkbox } from '~/components/ui/checkbox'
 import { useToolNames } from '~/composables/useToolNames'
 
 /** Which tool kinds a client may use: `null` = all, otherwise exactly these (empty is rejected by the form). */
-const props = defineProps<{ upstreams: Array<{ id: string }>, upstreamIds: string[] | null, idPrefix: string, error?: string }>()
+const props = defineProps<{ upstreams: Array<{ id: string }>, upstreamIds: string[] | null, allowedTools?: Record<string, string[]> | null, idPrefix: string, error?: string }>()
 const model = defineModel<ToolKind[] | null>({ required: true })
 const { tools, loaded } = useToolNames(() => true)
 const counts = computed(() => {
   const out: Record<ToolKind, number> = { read: 0, write: 0, delete: 0, unknown: 0 }
   for (const u of props.upstreams) {
     if (props.upstreamIds && !props.upstreamIds.includes(u.id)) continue
-    for (const t of tools.value.get(u.id) ?? []) out[t.kind]++
+    const allow = props.allowedTools?.[u.id]
+    for (const t of tools.value.get(u.id) ?? []) {
+      if (allow === undefined || allow.includes(t.name)) out[t.kind]++
+    }
   }
   return out
 })

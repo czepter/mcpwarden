@@ -118,6 +118,49 @@ test('Consent: only "Lesen", at least one action, shown and editable in the sett
   for (const name of ['Schreiben', 'Löschen', 'Ohne Angabe']) await dialog.getByRole('checkbox', { name: new RegExp(`^${name}`) }).click()
   const patched = page.waitForRequest(r => r.method() === 'PATCH' && r.url().includes('/api/me/connections/cursor'))
   await dialog.getByRole('button', { name: 'Speichern' }).click()
-  expect((await patched).postDataJSON()).toEqual({ upstreamIds: null, toolKinds: null })
+  expect((await patched).postDataJSON()).toEqual({ upstreamIds: null, toolKinds: null, allowedTools: null })
   await expect(row.getByText('Nur Lesen')).toBeHidden()
+})
+
+test('Clients: edit granular per-tool permissions in the access dialog', async ({ page }) => {
+  await login(page)
+  await page.goto('/settings/connections')
+  const row = page.getByRole('row', { name: /Claude Code/ })
+  await expect(row.getByText('Alle', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Zugriff für Claude Code bearbeiten' }).click()
+  const dialog = page.getByRole('dialog')
+  // Even with "Alle Upstreams" checked, upstreams and their tools are immediately editable
+  await expect(dialog.getByRole('checkbox', { name: /^Alle Upstreams/ })).toBeChecked()
+  const expandPostgres = dialog.getByTestId('expand-tools-up_5')
+  await expect(expandPostgres).toBeVisible()
+  await expandPostgres.click()
+
+  const toolList = dialog.getByTestId('tool-list-up_5')
+  await expect(toolList).toBeVisible()
+  await toolList.getByRole('button', { name: 'Keine', exact: true }).click()
+  await toolList.getByRole('checkbox', { name: /^list_invoices/ }).click()
+  await toolList.getByRole('checkbox', { name: /^run_query/ }).click()
+  await expect(expandPostgres).toContainText('2 / 6 Tools')
+  await axe(page)
+
+  const patched = page.waitForRequest(r => r.method() === 'PATCH' && r.url().includes('/api/me/connections/claude-code'))
+  await dialog.getByRole('button', { name: 'Speichern' }).click()
+  expect((await patched).postDataJSON()).toEqual({
+    upstreamIds: null,
+    toolKinds: null,
+    allowedTools: { up_5: ['list_invoices', 'run_query'] },
+  })
+  await expect(page.getByText('Zugriff für Claude Code gespeichert.')).toBeVisible()
+  await expect(row.getByText('Postgres (prod): 2 Tools')).toBeVisible()
+
+  // Reopen: restriction is prefilled and can be reset to all tools
+  await page.getByRole('button', { name: 'Zugriff für Claude Code bearbeiten' }).click()
+  await expect(dialog.getByTestId('expand-tools-up_5')).toContainText('2 / 6 Tools')
+  await dialog.getByTestId('expand-tools-up_5').click()
+  await dialog.getByTestId('tool-list-up_5').getByRole('button', { name: 'Alle', exact: true }).click()
+  const reset = page.waitForRequest(r => r.method() === 'PATCH' && r.url().includes('/api/me/connections/claude-code'))
+  await dialog.getByRole('button', { name: 'Speichern' }).click()
+  expect((await reset).postDataJSON()).toEqual({ upstreamIds: null, toolKinds: null, allowedTools: null })
+  await expect(row.getByText('Postgres (prod): 2 Tools')).toBeHidden()
 })
