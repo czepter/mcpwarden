@@ -91,4 +91,40 @@ describe('tool kinds', () => {
     const found = await h.gw.toolSource.callTool(reader, 'find_tools', { query: 'wipe add echo' }, { signal: sig() })
     expect((found.structuredContent as { candidates: Array<{ name: string }> }).candidates.map(c => c.name)).toEqual(['one__echo'])
   })
+
+  it('per-upstream allowedTools restricts list, call and meta counts, composes with toolKinds, empty list allows none', async () => {
+    const one = add()
+    h.store.addUpstream('A', { slug: 'two', url: fake.url })
+    const restricted = ctxFor('A', { allowedTools: { [one.id]: ['echo'] } })
+    const listed = (await h.gw.toolSource.listTools(restricted)).map(t => t.name).sort()
+    expect(listed.filter(n => n.startsWith('one__'))).toEqual(['one__echo'])
+    // upstream 'two' has no entry in allowedTools -> all its tools remain available
+    expect(listed.filter(n => n.startsWith('two__'))).toEqual(expect.arrayContaining(['two__add', 'two__echo', 'two__flip', 'two__wipe']))
+    await expect(call('one__echo', restricted)).resolves.not.toHaveProperty('isError', true)
+    await expect(call('one__flip', restricted)).rejects.toBeInstanceOf(ToolNotFoundError)
+    await expect(call('two__wipe', restricted)).resolves.not.toHaveProperty('isError', true)
+
+    // empty list for an upstream allows zero tools from it
+    const noneOnOne = ctxFor('A', { allowedTools: { [one.id]: [] } })
+    expect((await h.gw.toolSource.listTools(noneOnOne)).filter(t => t.name.startsWith('one__'))).toEqual([])
+    await expect(call('one__echo', noneOnOne)).rejects.toBeInstanceOf(ToolNotFoundError)
+
+    // composes with toolKinds (AND): wipe is allowed by name but blocked by read-only kind
+    const both = ctxFor('A', { toolKinds: ['read'], allowedTools: { [one.id]: ['echo', 'wipe'] } })
+    expect((await h.gw.toolSource.listTools(both)).filter(t => t.name.startsWith('one__')).map(t => t.name)).toEqual(['one__echo'])
+    await expect(call('one__wipe', both)).rejects.toBeInstanceOf(ToolNotFoundError)
+
+    // meta mode respects allowedTools for counts, list_tools, find_tools, describe_tool, invoke_tool
+    await h.gw.shutdown(500)
+    h = makeGateway({ getToolMode: async () => 'meta' })
+    const mOne = h.store.addUpstream('A', { slug: 'one', url: fake.url })
+    await h.gw.catalog.list(mOne)
+    const metaCtx = ctxFor('A', { allowedTools: { [mOne.id]: ['echo'] } })
+    const conns = await call('list_connections', metaCtx)
+    expect((conns.structuredContent as { connections: Array<{ tools: number }> }).connections[0]!.tools).toBe(1)
+    expect((await h.gw.toolSource.listTools(metaCtx)).find(t => t.name === 'one_list_tools')!.description).toContain('(1 tools)')
+    expect((await h.gw.toolSource.callTool(metaCtx, 'describe_tool', { name: 'one__flip' }, { signal: sig() })).isError).toBe(true)
+    await expect(h.gw.toolSource.callTool(metaCtx, 'invoke_tool', { name: 'one__flip', arguments: {} }, { signal: sig() })).rejects.toBeInstanceOf(ToolNotFoundError)
+    await expect(h.gw.toolSource.callTool(metaCtx, 'invoke_tool', { name: 'one__echo', arguments: { text: 'ok' } }, { signal: sig() })).resolves.not.toHaveProperty('isError', true)
+  })
 })

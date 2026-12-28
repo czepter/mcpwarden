@@ -81,12 +81,12 @@ export const seedPats = (): PatSummary[] => [
 ]
 
 export const seedConnections = (): ConnectionSummary[] => [
-  { clientId: 'claude-code', deviceName: 'MacBook Pro', name: 'Claude Code', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: true, grantedAt: ago(60 * 24 * 14), lastUsedAt: ago(1), active: true, toolMode: null, upstreamIds: null, toolKinds: null },
-  { clientId: 'cursor', deviceName: 'MacBook Pro', name: 'Cursor', scopes: ['mcp:tools'], redirectHost: 'anysphere.cursor-retrieval', allowlisted: true, grantedAt: ago(60 * 24 * 9), lastUsedAt: ago(3), active: true, toolMode: null, upstreamIds: null, toolKinds: null },
-  { clientId: 'claude-web', deviceName: 'Browser', name: 'Claude', scopes: ['mcp:tools', 'mcpwarden:admin'], redirectHost: 'claude.ai', allowlisted: true, grantedAt: ago(60 * 24 * 7), lastUsedAt: ago(40), active: false, toolMode: null, upstreamIds: null, toolKinds: null },
-  { clientId: 'zed', name: 'Zed', scopes: ['mcp:tools'], redirectHost: 'zed', allowlisted: true, grantedAt: ago(60 * 24 * 3), lastUsedAt: ago(70), active: false, toolMode: null, upstreamIds: ['up_1', 'up_2', 'up_3'], toolKinds: null },
-  { clientId: 'agent-x', name: 'agent.example.org', scopes: ['mcp:tools'], redirectHost: 'agent.example.org', allowlisted: false, grantedAt: ago(60 * 24), lastUsedAt: ago(2), active: true, toolMode: null, upstreamIds: null, toolKinds: null },
-  { clientId: 'old', name: 'Alter Client', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: false, grantedAt: ago(60 * 24 * 40), lastUsedAt: null, active: false, toolMode: null, upstreamIds: null, toolKinds: null },
+  { clientId: 'claude-code', deviceName: 'MacBook Pro', name: 'Claude Code', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: true, grantedAt: ago(60 * 24 * 14), lastUsedAt: ago(1), active: true, toolMode: null, upstreamIds: null, toolKinds: null, allowedTools: null },
+  { clientId: 'cursor', deviceName: 'MacBook Pro', name: 'Cursor', scopes: ['mcp:tools'], redirectHost: 'anysphere.cursor-retrieval', allowlisted: true, grantedAt: ago(60 * 24 * 9), lastUsedAt: ago(3), active: true, toolMode: null, upstreamIds: null, toolKinds: null, allowedTools: null },
+  { clientId: 'claude-web', deviceName: 'Browser', name: 'Claude', scopes: ['mcp:tools', 'mcpwarden:admin'], redirectHost: 'claude.ai', allowlisted: true, grantedAt: ago(60 * 24 * 7), lastUsedAt: ago(40), active: false, toolMode: null, upstreamIds: null, toolKinds: null, allowedTools: null },
+  { clientId: 'zed', name: 'Zed', scopes: ['mcp:tools'], redirectHost: 'zed', allowlisted: true, grantedAt: ago(60 * 24 * 3), lastUsedAt: ago(70), active: false, toolMode: null, upstreamIds: ['up_1', 'up_2', 'up_3'], toolKinds: null, allowedTools: null },
+  { clientId: 'agent-x', name: 'agent.example.org', scopes: ['mcp:tools'], redirectHost: 'agent.example.org', allowlisted: false, grantedAt: ago(60 * 24), lastUsedAt: ago(2), active: true, toolMode: null, upstreamIds: null, toolKinds: null, allowedTools: null },
+  { clientId: 'old', name: 'Alter Client', scopes: ['mcp:tools'], redirectHost: 'localhost', allowlisted: false, grantedAt: ago(60 * 24 * 40), lastUsedAt: null, active: false, toolMode: null, upstreamIds: null, toolKinds: null, allowedTools: null },
 ]
 
 export const seedAllowlist = (): AllowlistEntry[] => [

@@ -36,9 +36,13 @@ export class MemoryStore implements GatewayStore {
   }
   async listRestTools(userId: string, upstreamId: string) { return this.restTools.get(`${userId}:${upstreamId}`) ?? [] }
   async toolFlags(userId: string, upstreamId: string) { return new Map(this.tools.get(`${userId}:${upstreamId}`) ?? []) }
-  async toolCounts(userId: string, kinds?: readonly string[]) {
+  async toolCounts(userId: string, kinds?: readonly string[], allowedTools?: Record<string, string[]>) {
     return new Map([...this.tools].filter(([k, m]) => k.startsWith(`${userId}:`) && m.size)
-      .map(([k, m]) => [k.slice(userId.length + 1), [...m.values()].filter(s => s.enabled && (!kinds || kinds.includes(s.kind ?? 'unknown'))).length]))
+      .map(([k, m]) => {
+        const upId = k.slice(userId.length + 1)
+        const list = allowedTools?.[upId]
+        return [upId, [...m.entries()].filter(([name, s]) => s.enabled && (!kinds || kinds.includes(s.kind ?? 'unknown')) && (list === undefined || list.includes(name))).length]
+      }))
   }
   setToolEnabled(userId: string, upstreamId: string, name: string, enabled: boolean) {
     const m = this.tools.get(`${userId}:${upstreamId}`)!

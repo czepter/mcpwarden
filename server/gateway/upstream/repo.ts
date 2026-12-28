@@ -161,11 +161,15 @@ export class GatewayRepo implements GatewayStore {
     return new Map(rows.map(r => [r.name, { enabled: r.enabled, kind: r.kind === null ? null : toToolKind(r.kind) }]))
   }
 
-  async toolCounts(userId: string, kinds?: readonly string[]) {
-    const rows = await this.db.select({ upstreamId: upstreamTool.upstreamId, enabled: upstreamTool.enabled, kind: upstreamTool.kind }).from(upstreamTool)
+  async toolCounts(userId: string, kinds?: readonly string[], allowedTools?: Record<string, string[]>) {
+    const rows = await this.db.select({ upstreamId: upstreamTool.upstreamId, name: upstreamTool.name, enabled: upstreamTool.enabled, kind: upstreamTool.kind }).from(upstreamTool)
       .where(and(eq(upstreamTool.userId, userId), eq(upstreamTool.gone, false)))
     const out = new Map<string, number>()
-    for (const r of rows) out.set(r.upstreamId, (out.get(r.upstreamId) ?? 0) + (r.enabled && (!kinds || kinds.includes(toToolKind(r.kind))) ? 1 : 0))
+    for (const r of rows) {
+      const list = allowedTools?.[r.upstreamId]
+      const ok = r.enabled && (!kinds || kinds.includes(toToolKind(r.kind))) && (list === undefined || list.includes(r.name))
+      out.set(r.upstreamId, (out.get(r.upstreamId) ?? 0) + (ok ? 1 : 0))
+    }
     return out
   }
 

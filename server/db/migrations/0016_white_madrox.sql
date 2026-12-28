@@ -1,0 +1,1 @@
+ALTER TABLE "oauth_connection_access" ADD COLUMN "allowed_tools" jsonb;

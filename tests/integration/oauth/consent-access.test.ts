@@ -244,3 +244,72 @@ describe('tool-kind restriction of an OAuth connection', () => {
     expect(await connection(clientId)).toMatchObject({ toolKinds: null, upstreamIds: null })
   })
 })
+
+describe('per-tool allowlist of an OAuth connection', () => {
+  it('validates ownership and shape and saves nothing on error', async () => {
+    const clientId = await newClient()
+    const q = await consentQuery(clientId, pkce().challenge)
+    for (const allowedTools of [{ [foreign]: ['echo'] }, { nope: ['echo'] }, { '00000000-0000-0000-0000-000000000000': ['echo'] }]) {
+      const r = await store({ oauth_query: q, allowedTools })
+      expect(r.status, JSON.stringify(allowedTools)).toBe(400)
+      expect(r.json.data).toMatchObject({ code: 'invalid_upstreams', field: 'allowedTools' })
+    }
+    for (const allowedTools of [['echo'], 'echo', { [one]: 'echo' }, { [one]: [''] }, { [one]: [1] }, { [one]: ['a\nb'] }]) {
+      const r = await store({ oauth_query: q, allowedTools })
+      expect(r.status, JSON.stringify(allowedTools)).toBe(422)
+      expect(r.json.data).toMatchObject({ code: 'validation', field: 'allowedTools' })
+    }
+    expect(await info(q)).toMatchObject({ allowedTools: null })
+  })
+
+  it('enforces allowedTools on /mcp (direct and meta), edits independently via PATCH and clears on revoke', async () => {
+    const clientId = await newClient()
+    const token = await connect(clientId, { upstreamIds: null, allowedTools: { [one]: ['echo'] } })
+
+    const direct = await names(token)
+    expect(direct.filter(n => n.startsWith('one__'))).toEqual(['one__echo'])
+    expect(direct.filter(n => n.startsWith('two__'))).toContain('two__add')
+    expect(await call(token, 'one__echo')).toBe('ok')
+    expect(await call(token, 'one__add', { a: 1, b: 2 })).toBe('error')
+    expect(await call(token, 'two__add', { a: 1, b: 2 })).toBe('ok')
+    expect(await connection(clientId)).toMatchObject({ upstreamIds: null, toolKinds: null, allowedTools: { [one]: ['echo'] } })
+
+    // meta mode: counts, list_tools, describe_tool, invoke_tool
+    expect((await patch(clientId, { toolMode: 'meta' })).status).toBe(204)
+    const conns = await mcp(token, c => c.callTool({ name: 'list_connections', arguments: {} }))
+    expect((conns.structuredContent as { connections: Array<{ slug: string, tools: number }> }).connections.find(c => c.slug === 'one')?.tools).toBe(1)
+    expect(await call(token, 'describe_tool', { name: 'one__add' })).toBe('error')
+    expect(await call(token, 'describe_tool', { name: 'one__echo' })).toBe('ok')
+    expect(await call(token, 'invoke_tool', { name: 'one__add', arguments: { a: 1, b: 2 } })).toBe('error')
+    expect(await call(token, 'invoke_tool', { name: 'one__echo', arguments: { text: 'x' } })).toBe('ok')
+
+    // PATCH validation & independence of dimensions
+    expect((await patch(clientId, { allowedTools: { [foreign]: ['echo'] } })).status).toBe(400)
+    expect((await patch(clientId, { allowedTools: { [one]: [''] } })).status).toBe(422)
+    expect((await patch(clientId, { toolMode: null, allowedTools: { [one]: ['add', 'echo', 'add'] } })).status).toBe(204)
+    expect((await connection(clientId))!.allowedTools).toEqual({ [one]: ['add', 'echo'] })
+    expect(await call(token, 'one__add', { a: 1, b: 2 })).toBe('ok')
+
+    // patching deviceName or toolKinds leaves allowedTools intact
+    expect((await patch(clientId, { deviceName: 'Laptop' })).status).toBe(204)
+    expect((await connection(clientId))!.allowedTools).toEqual({ [one]: ['add', 'echo'] })
+
+    // empty list blocks all tools of that upstream while leaving other upstreams untouched
+    expect((await patch(clientId, { allowedTools: { [one]: [] } })).status).toBe(204)
+    expect((await names(token)).filter(n => n.startsWith('one__'))).toEqual([])
+    expect(await call(token, 'one__echo')).toBe('error')
+    expect(await call(token, 'two__echo')).toBe('ok')
+
+    // empty object or null clears the restriction
+    expect((await patch(clientId, { allowedTools: {} })).status).toBe(204)
+    expect((await connection(clientId))!.allowedTools).toBeNull()
+    expect((await names(token)).filter(n => n.startsWith('one__'))).toContain('one__echo')
+
+    // revoke clears allowedTools
+    expect((await patch(clientId, { allowedTools: { [one]: ['echo'] } })).status).toBe(204)
+    expect((await admin.request(`/api/me/connections/${clientId}`, { method: 'DELETE' })).status).toBe(204)
+    const again = await authorizeAndConsent(admin, srv.url, { clientId, challenge: pkce().challenge, resource: `${srv.url}/mcp` })
+    expect(again.step).toBe('done')
+    expect((await connection(clientId))!.allowedTools).toBeNull()
+  })
+})

@@ -45,12 +45,14 @@ export const oauthConnectionDevice = pgTable('oauth_connection_device', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [primaryKey({ columns: [t.userId, t.clientId] })])
 
-/** Restriction of an OAuth connection (user + client). No row or a null column = all; a list = exactly these (empty = none). */
+/** Restriction of an OAuth connection (user + client). No row or a null column = all; a list/map = restricted. */
 export const oauthConnectionAccess = pgTable('oauth_connection_access', {
   userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
   clientId: text('client_id').notNull().references(() => oauthClient.clientId, { onDelete: 'cascade' }),
   upstreamIds: uuid('upstream_ids').array(),
   toolKinds: text('tool_kinds').array(),
+  /** Per-upstream tool allowlist (`upstreamId -> tool names`). Null = all tools; absent key = all tools of that upstream; empty list = none. */
+  allowedTools: jsonb('allowed_tools').$type<Record<string, string[]>>(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [
   primaryKey({ columns: [t.userId, t.clientId] }),

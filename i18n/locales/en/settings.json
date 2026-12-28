@@ -68,6 +68,8 @@
       "accessDesc": "Applies from the next request.",
       "accessSaved": "Access for {name} saved.",
       "kindsOnly": "Only: {kinds}",
+      "toolsRestrictedOne": "{name}: 0 tools | {name}: 1 tool | {name}: {n} tools",
+      "toolsRestrictedMany": "Specific tools ({u} upstreams)",
       "accessFailed": "Saving failed.",
       "title": "Clients",
       "description": "Programs you have authorized via OAuth.",

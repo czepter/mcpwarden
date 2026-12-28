@@ -59,6 +59,13 @@ describe('authenticateMcpRequest: oauth', () => {
     expect((await kinds(['read'])).toolKinds).toEqual(['read'])
     expect((await kinds([])).toolKinds).toEqual([])
   })
+  it('per-tool allowlist of the connection: absent when null, kept when set including empty lists', async () => {
+    const tools = async (allowedTools?: Record<string, string[]> | null) => (await setup({ row: goodRow({ allowedTools }) }).call('Bearer a.b.c') as { ctx: { allowedTools?: Record<string, string[]> } }).ctx
+    expect(await tools(null)).not.toHaveProperty('allowedTools')
+    expect(await tools(undefined)).not.toHaveProperty('allowedTools')
+    expect((await tools({ up1: ['echo'] })).allowedTools).toEqual({ up1: ['echo'] })
+    expect((await tools({ up1: [] })).allowedTools).toEqual({ up1: [] })
+  })
   it('missing / malformed header -> 401 without error code, no DB access', async () => {
     const { call, store } = setup()
     for (const h of [undefined, 'Basic abc', 'Bearer', 'Bearer a b']) {

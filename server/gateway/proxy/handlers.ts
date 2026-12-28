@@ -53,6 +53,11 @@ export const limiterTokenKey = (ctx: AuthContext) => (ctx.clientId ? `${ctx.clie
 
 /** Tool-kind restriction of the connection; without one everything passes. */
 const kindAllowed = (ctx: AuthContext, kind: ToolKind) => !ctx.toolKinds || ctx.toolKinds.includes(kind)
+/** Per-upstream tool allowlist of the connection; absent or no entry for this upstream = all tools pass. */
+const toolAllowed = (ctx: AuthContext, upstreamId: string, toolName: string) => {
+  const list = ctx.allowedTools?.[upstreamId]
+  return list === undefined || list.includes(toolName)
+}
 
 const bytes = (v: unknown) => { try { return JSON.stringify(v)?.length ?? 0 } catch { return 0 } }
 
@@ -109,7 +114,7 @@ export class GatewayCore implements ToolSource {
       }
       const flags = await this.d.store.toolFlags(up.userId, up.id)
       // The kind comes from the annotations delivered with the catalog that is being served
-      const out = tools.filter(x => flags.get(x.name)?.enabled !== false && kindAllowed(ctx, classifyToolKind(x.annotations))).map(x => ({ ...x, name: namespaced(up.slug, x.name) }))
+      const out = tools.filter(x => flags.get(x.name)?.enabled !== false && kindAllowed(ctx, classifyToolKind(x.annotations)) && toolAllowed(ctx, up.id, x.name)).map(x => ({ ...x, name: namespaced(up.slug, x.name) }))
       const ms = Math.round(performance.now() - u0)
       this.stat(ctx, up, up.slug, { kind: 'list', status, totalMs: ms, upstreamMs: hit ? 0 : ms, cacheHit: hit, resBytes: bytes(out) })
       return out
@@ -125,7 +130,7 @@ export class GatewayCore implements ToolSource {
     const parsed = parseToolName(name)
     if (!parsed) throw new ToolNotFoundError(name)
     const up = await this.d.store.getUpstreamBySlug(ctx.userId, parsed.slug)
-    if (!up || !up.enabled || up.userId !== ctx.userId || (ctx.upstreamIds && !ctx.upstreamIds.includes(up.id))) throw new ToolNotFoundError(name)
+    if (!up || !up.enabled || up.userId !== ctx.userId || (ctx.upstreamIds && !ctx.upstreamIds.includes(up.id)) || !toolAllowed(ctx, up.id, parsed.tool)) throw new ToolNotFoundError(name)
     // The filter is checked server-side on EVERY call; unknown names are first synchronized against the catalog.
     let flags = await this.d.store.toolFlags(up.userId, up.id)
     // With a kind restriction the decision needs the kind of the current catalog, not of an earlier one.

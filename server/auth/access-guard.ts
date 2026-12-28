@@ -31,6 +31,7 @@ export type OAuthAccessRow = {
   hasLiveRefreshToken: boolean
   upstreamIds?: string[] | null // restriction of this connection; null/absent = all
   toolKinds?: string[] | null // restriction to tool kinds; null/absent = all
+  allowedTools?: Record<string, string[]> | null // per-upstream tool allowlist; null/absent = all
 }
 
 export type PatAccessRow = {
@@ -109,6 +110,7 @@ export function createAccessGuard(deps: GuardDeps) {
       // `!= null`: an empty list is a restriction to nothing, never "all".
       ...(row.upstreamIds != null ? { upstreamIds: row.upstreamIds } : {}),
       ...(row.toolKinds != null ? { toolKinds: row.toolKinds } : {}),
+      ...(row.allowedTools != null ? { allowedTools: row.allowedTools } : {}),
     }
   }
 
